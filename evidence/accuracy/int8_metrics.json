@@ -1,0 +1,88 @@
+{
+  "val_sha256": "cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef",
+  "checkpoint_sha256": "3cf26bdb8fceb76069035f559a7b685983cef9497c0b1f55917a35d771115f27",
+  "weights_sha256": "39c9da2f2f4b5ec555c7a6915d6ed3d72a8abcbcfd0ed3f670e2bcbf90b4e429",
+  "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
+  "framework_int8": {
+    "mIoU": 73.84087359604605,
+    "per_class_iou": {
+      "Other": 94.92416981300148,
+      "Road": 90.87454499407458,
+      "Vehicle": 82.13217848420516,
+      "Pedestrian": 27.432601092902992
+    },
+    "pedestrian_precision": 51.28284656212979,
+    "pedestrian_recall": 37.101235571849514,
+    "confusion": [
+      [
+        484315427,
+        6415165,
+        4189083,
+        481874
+      ],
+      [
+        5977901,
+        188617648,
+        3576886,
+        85648
+      ],
+      [
+        7919611,
+        2762506,
+        88122438,
+        268098
+      ],
+      [
+        913910,
+        122532,
+        454816,
+        879628
+      ]
+    ]
+  },
+  "fixed_int8": {
+    "mIoU": 73.8008312546896,
+    "per_class_iou": {
+      "Other": 94.91990692216896,
+      "Road": 90.87329103414208,
+      "Vehicle": 82.12710478145232,
+      "Pedestrian": 27.283022280995034
+    },
+    "pedestrian_precision": 51.15035244106735,
+    "pedestrian_recall": 36.89679723107733,
+    "confusion": [
+      [
+        484321857,
+        6415966,
+        4182150,
+        481576
+      ],
+      [
+        5985698,
+        188609582,
+        3576011,
+        86792
+      ],
+      [
+        7940311,
+        2753496,
+        88111780,
+        267066
+      ],
+      [
+        915101,
+        124729,
+        456275,
+        874781
+      ]
+    ]
+  },
+  "frames": 1000,
+  "output_hashes": {
+    "fixed_logits.bin": "04ac833fea8b031c5805fef000b045657aed2a31a2969e8ff921a8b97f8a72e3",
+    "fixed_masks.bin": "4d70ca804df1d3b90e6a45d777e655df00ed3cc395cd5814dd20a38e693b31a7",
+    "fixed_trace.bin": "da2c642de19a96e165f90556b8449c492d3e272999802d0ea2dc2db4cd743b0d",
+    "single_logits.bin": "9afeefe6ee6ab6e9cf25e546ea43f4ec2b2f425acb69f02a2ba006e84cb6067d",
+    "single_mask.bin": "76b9c7d1a5a8b720c1eb01a373cde2cebbb6fd13bf1ff1fbc0f5161803760529"
+  }
+}

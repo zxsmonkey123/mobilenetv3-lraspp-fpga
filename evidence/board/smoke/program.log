@@ -1,0 +1,43 @@
+
+initializing
+  0%    0MB   0.0MB/s  ??:?? ETA
+ 20%    0MB   1.5MB/s  ??:?? ETA
+ 36%    1MB   1.3MB/s  ??:?? ETA
+ 51%    1MB   1.2MB/s  ??:?? ETA
+ 68%    2MB   1.2MB/s  ??:?? ETA
+ 84%    3MB   1.2MB/s  ??:?? ETA
+100%    3MB   1.2MB/s  00:03    
+
+  0%    0MB   0.0MB/s  ??:?? ETA
+ 31%    0MB   0.3MB/s  ??:?? ETA
+ 71%    0MB   0.4MB/s  ??:?? ETA
+100%    0MB   0.4MB/s  00:01    
+Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/weights.bin
+
+  0%    0MB   0.0MB/s  ??:?? ETA
+ 35%    0MB   0.3MB/s  ??:?? ETA
+ 74%    0MB   0.4MB/s  ??:?? ETA
+100%    0MB   0.4MB/s  00:01    
+Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/results/arena_handoff_20261130_213154_192/smoke_20261130_213726_483/single_rgb.bin
+
+Downloading Program -- <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/mobilenet.elf
+	section, .text: 0x00100000 - 0x00107ebb
+	section, .init: 0x00107ebc - 0x00107ed3
+	section, .fini: 0x00107ed4 - 0x00107eeb
+	section, .rodata: 0x00107eec - 0x0010aa23
+	section, .data: 0x0010aa28 - 0x0010b2ef
+	section, .eh_frame: 0x0010b2f0 - 0x0010b2f3
+	section, .mmu_tbl: 0x0010c000 - 0x0010ffff
+	section, .ARM.exidx: 0x00110000 - 0x00110007
+	section, .init_array: 0x00110008 - 0x0011000b
+	section, .fini_array: 0x0011000c - 0x0011000f
+	section, .bss: 0x00110040 - 0x004732ff
+	section, .heap: 0x00473300 - 0x004752ff
+	section, .stack: 0x00475300 - 0x00478aff
+
+  0%    0MB   0.0MB/s  ??:?? ETA
+100%    0MB   0.4MB/s  00:00    
+
+Setting PC to Program Start Address 0x00100000
+Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/mobilenet.elf
+JTAG_STARTED

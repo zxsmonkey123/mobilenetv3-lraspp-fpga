@@ -1,0 +1,11 @@
+/release/
+/local_data/
+/runs/
+/fpga/build/
+.Xil/
+__pycache__/
+*.py[cod]
+*.jou
+*.str
+/evidence/board.lock
+/vivado_hls.log
