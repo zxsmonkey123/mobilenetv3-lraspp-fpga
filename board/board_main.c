@@ -1,7 +1,7 @@
 #include "inference.h"
 #include "program.h"
 #include "runtime_options.h"
-#ifdef MOBILENET_ROM_LUT
+#if MOBILENET_ROM_LUT
 #include "lut_catalog.h"
 #endif
 #include "xmaskpost_hw.h"
@@ -15,6 +15,7 @@
 #include "xparameters.h"
 #include "xtime_l.h"
 #include <string.h>
+#include "../fpga/hls/line_layout.h"
 #ifdef MOBILENET_POOL_ONE
 #include "fixed.h"
 #endif
@@ -41,7 +42,7 @@ static unsigned pool_diag_bytes;
 #endif
 static uint32_t crc_table[256];
 static XTime layer_time,cache_time,conv_kind_ticks[3];
-static int line_debug;
+static int line_debug, line_fused;
 static unsigned line_us[2], line_reads[2], line_writes[2], line_cycles[2];
 #ifdef MOBILENET_PROFILE_ALL_CONV
 static unsigned conv_us[OP_COUNT];
@@ -236,7 +237,8 @@ int fpga_finish_pool(const Op *input, const Op *output,
 #endif
 
 #ifdef OPT13_PACKED_STEM
-static uint8_t stem_weights[2*4*8*8] __attribute__((aligned(64)));
+enum { STEM_PACKED_BYTES=2*4*8*8 };
+static uint8_t stem_weights[STEM_PACKED_BYTES+256] __attribute__((aligned(64)));
 
 static void prepare_stem_weights(void) {
     const uint8_t *source=(const uint8_t *)(WEIGHTS+ops[1].data);
@@ -245,6 +247,7 @@ static void prepare_stem_weights(void) {
             for (unsigned channel=0;channel<27;++channel)
                 stem_weights[((4*group+channel/8)*8+lane)*8+channel%8]=
                     source[(9*group+channel/3)*64+lane*8+channel%3];
+    memcpy(stem_weights+STEM_PACKED_BYTES,(const void *)(WEIGHTS+ops[2].data),256);
     Xil_DCacheFlushRange((INTPTR)stem_weights,sizeof(stem_weights));
 }
 #endif
@@ -252,8 +255,8 @@ static void prepare_stem_weights(void) {
 static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
                      const uint8_t *weights,const uint8_t *quant,unsigned lut_offset) {
     const int first=out->data==ops[10].data, second=out->data==ops[11].data;
-    const int fused=first && config[8];
-    if (second && config[8]) return 0;
+    const int fused=first && line_fused;
+    if (second && line_fused) return 0;
     const unsigned slot=second ? 1 : 0;
 #ifndef MOBILENET_HANDOFF
     unsigned src_bytes=tensor_bytes(in);
@@ -347,8 +350,9 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     reg(XFASTCONV_CONTROL_ADDR_DEPTHWISE_DATA,out->depthwise);
     reg(XFASTCONV_CONTROL_ADDR_ZP_IN_DATA,in->zero);
     reg(XFASTCONV_CONTROL_ADDR_ZP_OUT_DATA,out->zero);
-    reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,out->clip);
-#ifdef MOBILENET_ROM_LUT
+    reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,out->clip | (fused ?
+        ((unsigned)ops[11].clip<<8) | ((unsigned)ops[11].zero<<16) : 0));
+#if MOBILENET_ROM_LUT
     unsigned selector=0;
     if (lut_offset) {
         uint32_t offset=(uintptr_t)weights-WEIGHTS+8*lut_offset;
@@ -365,6 +369,9 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     }
     reg(XFASTCONV_CONTROL_ADDR_LUT_OFFSET_DATA,selector);
 #elif defined(MOBILENET_FUSE_LUT)
+#ifdef OPT13_PACKED_STEM
+    if (in->kind==INPUT && lut_offset) lut_offset=STEM_PACKED_BYTES/8;
+#endif
     reg(XFASTCONV_CONTROL_ADDR_LUT_OFFSET_DATA,lut_offset);
 #else
     (void)lut_offset;
@@ -711,6 +718,19 @@ int main(void) {
     if (config[0]!=MAGIC || mode>2 || count<1 || count>LIMIT || config[5]>2 || config[8]>1) {
         xil_printf("FAIL,mailbox\r\n");return 1;
     }
+    line_fused=config[8] &&
+        ops[11].data-ops[10].data==8*LINE_DW_WEIGHT_WORDS &&
+        ops[11].quant-ops[10].quant==8*LINE_DW_QUANT_WORDS &&
+        ops[11].offset-ops[10].offset==829440 &&
+        ops[10].a==9 && ops[11].a==10 && ops[10].kind==CONV && ops[11].kind==CONV &&
+        ops[9].h==80 && ops[9].w==144 && ops[9].c==16 &&
+        ops[10].h==80 && ops[10].w==144 && ops[10].c==72 &&
+        ops[11].h==40 && ops[11].w==72 && ops[11].c==72 &&
+        ops[10].kernel==1 && ops[10].stride==1 && !ops[10].padding &&
+        ops[10].dilation==1 && !ops[10].depthwise &&
+        ops[11].kernel==3 && ops[11].stride==2 && ops[11].padding==1 &&
+        ops[11].dilation==1 && ops[11].depthwise;
+    xil_printf("LINE_MODE,%d\r\n",line_fused);
     init_crc();
     if (crc32((const uint8_t *)WEIGHTS,WEIGHT_BYTES)!=config[3]) {
         xil_printf("FAIL,weight_crc\r\n");return 1;
@@ -779,7 +799,7 @@ int main(void) {
         xil_printf("TRACE,%d\r\n",pool_diag_bytes);
     }
 #endif
-    for (unsigned i=0;i<(config[8] ? 1U : 2U);++i)
+    for (unsigned i=0;i<(line_fused ? 1U : 2U);++i)
         xil_printf("LINE,%d,%d,%d,%d,%d\r\n",10+i,line_us[i],line_cycles[i],line_reads[i],line_writes[i]);
     config[4]=MAGIC;
     Xil_DCacheFlushRange((INTPTR)config,64);

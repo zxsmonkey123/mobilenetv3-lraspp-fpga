@@ -17,7 +17,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.0"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.1"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -79,6 +79,13 @@ def main():
     for name, expected in manifest["sha256"].items():
         if sha(build / name) != expected:
             raise RuntimeError(f"{name} differs from the release manifest")
+    dynamic = manifest.get("dynamic_activation_lut", False)
+    if dynamic:
+        table = (build/"model/rgb_lut.h").read_text(encoding="utf-8").split("=",1)[1]
+        expected_rgb = bytes(map(int, re.findall(r"\b\d+\b", table)))
+        with (build/"model/weights.bin").open("rb") as weights:
+            if len(expected_rgb) != 768 or weights.read(768) != expected_rgb:
+                raise ValueError("Input RGB LUT differs from the bitstream table")
     if args.verify_package:
         print(f"Verified {len(manifest['sha256'])} files in {build}")
         return
@@ -126,6 +133,7 @@ def main():
             rgb.write_bytes(stream.read(RGB_BYTES))
     crc = zlib.crc32((firmware/"weights.bin").read_bytes())
     frames, op_records = [], []
+    line_mode, layer_counters = None, []
     trace_bytes = stress_count = wall_us = 0
     stress_last = conv_split = None
     dw_reads = []
@@ -154,6 +162,12 @@ def main():
             kind = fields[0]
             if kind == "FAIL":
                 raise RuntimeError(",".join(fields))
+            if kind == "LINE_MODE":
+                line_mode = int(fields[1])
+            if kind == "LINE":
+                layer_counters.append(dict(zip(
+                    ("op", "elapsed_us", "pl_cycles", "read_beats", "write_beats"),
+                    map(int, fields[1:]), strict=True)))
             if kind == "FRAME":
                 parsed = dict(zip(FRAME_FIELDS, map(int,fields[1:-2]),strict=True))
                 parsed.update(logit_crc=int(fields[-2],16), mask_crc=int(fields[-1],16))
@@ -197,6 +211,9 @@ def main():
         else:
             raise TimeoutError("Firmware did not report DONE over UART")
 
+    if dynamic and (line_mode not in (0, 1) or
+                    [row["op"] for row in layer_counters] != ([10] if line_mode else [10, 11])):
+        raise RuntimeError("Missing opt16 fusion mode or layer counters")
     outputs = args.out/"board_logits.bin", args.out/"board_masks.bin"
     extra = args.out/("board_trace.bin" if trace_bytes else "long_latency_us.bin")
     upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,11 if candidate else 1],
@@ -204,7 +221,8 @@ def main():
     match = re.search(r"LIVE_FCLK_MHZ=([0-9.]+)",upload)
     if not match or abs(float(match[1])-float(acceptance["actual_mhz"])) > 0.02:
         raise RuntimeError("Live FCLK differs from implementation")
-    result = dict(line_fused=line_fused, mode=args.mode, variant=args.variant, firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"],
+    result = dict(line_fused=bool(line_mode) if dynamic else line_fused,
+                  line_fused_requested=line_fused, last_frame_layer_counters=layer_counters, mode=args.mode, variant=args.variant, firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"],
                   rgb_sha256=sha(rgb), system_bit_sha256=sha(build/"system.bit"),
                   firmware_sha256=sha(build/"mobilenet.elf"),
                   timer_start="resized RGB ready in board DDR", timer_stop="mask ready in board DDR",

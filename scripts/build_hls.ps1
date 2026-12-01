@@ -1,14 +1,13 @@
 param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.0' }
-$env:MOBILENET_ROM_PACKAGE=(Resolve-Path -LiteralPath (Join-Path $Package 'model')).Path.Replace('\','/')
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.1' }
+$packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FASTSCNN_VARIANT='post_fusedrom'
 $env:OPT13_DENSE_PACKED='1'
 $env:OPT13_HLS_ACTION='synth'
 $env:MOBILENET_SPATIAL_MIXED_DSP='0'
 $env:MOBILENET_SPATIAL_SPLIT_DSP='0'
-$packageRoot=Split-Path $env:MOBILENET_ROM_PACKAGE -Parent
 $env:STEM_RGB=Join-Path $packageRoot 'smoke_test/sample_rgb.bin'
 $env:CONV_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
 $env:CONV_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'

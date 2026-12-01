@@ -1,6 +1,6 @@
 # 复现板测
 
-发布包内的 bitstream、ELF、PS7 初始化和权重来自 opt15 line_016 通过实板回归的同一组合。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+发布包内的 bitstream、ELF、PS7 初始化和权重来自 opt16 通过实板回归的同一组合。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 `README.md` 中的命令。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
@@ -24,4 +24,4 @@ foreach ($mode in 'smoke','batch','long') {
 
 ## GitHub 发布
 
-把源码、文档和 evidence 目录提交到 Git 仓库，在对应提交上打 v1.0 标签。将 release 目录中的 ZIP 和同名 .zip.sha256 作为 GitHub Release 附件。发布说明链接本版本的 README 和验收记录。发布前确认 LICENSE.md 中列出的授权事项。
+把源码、文档和 evidence 目录提交到 Git 仓库，在对应提交上打与交付包对应的版本标签。将 release 目录中的 ZIP 和同名 .zip.sha256 作为 GitHub Release 附件。发布说明链接本版本的 README 和验收记录。发布前确认 LICENSE.md 中列出的授权事项。

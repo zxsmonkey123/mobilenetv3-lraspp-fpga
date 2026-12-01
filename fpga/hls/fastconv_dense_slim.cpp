@@ -189,14 +189,21 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
     }
 #else
     if (lut_offset) {
+        // Complete the AXI burst before expanding individual LUT bytes.
+        word64 table_words[32];
         for (unsigned i=0;i<32;++i) {
-            word64 table_word=weights[lut_offset+i];
-            for (unsigned byte=0;byte<8;++byte) {
 #pragma HLS PIPELINE II=1
-                for (unsigned lane=0;lane<8;++lane) {
+            table_words[i]=weights[lut_offset+i];
+        }
+        word64 table_word=0;
+        for (unsigned code=0;code<256;++code) {
+#pragma HLS PIPELINE II=1
+            if ((code&7U)==0) table_word=table_words[code>>3];
+            const ap_uint<8> value=table_word.range(7,0);
+            table_word>>=8;
+            for (unsigned lane=0;lane<8;++lane) {
 #pragma HLS UNROLL
-                    lookup[lane][8*i+byte]=table_word.range(8*byte+7,8*byte);
-                }
+                lookup[lane][code]=value;
             }
         }
     }
@@ -241,7 +248,7 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
         const unsigned in_words=downstream ? 9 : ic_words;
         const unsigned row_size=iw*ic_words;
         const unsigned output_row_size=(downstream ? 72 : ow)*oc_words;
-        const unsigned zp_in=downstream ? 0 : layer_zp_in;
+        const unsigned zp_in=downstream ? zp_out : layer_zp_in;
         const word64 padded=(uint64_t)zp_in*0x0101010101010101ULL;
         const int stride_words=stride*in_words, dilation_words=dilation*in_words;
         const int start_address=-(int)(padding*in_words);
@@ -343,7 +350,9 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                     for (unsigned lane=0;lane<8;++lane) {
 #pragma HLS UNROLL
                         uint8_t code=requant_lane(pending[lane],qparam[pending_ob+(downstream ? 9 : 0)][lane],
-                                                  qshift[pending_ob+(downstream ? 9 : 0)][lane],zp_out,clip);
+                                                  qshift[pending_ob+(downstream ? 9 : 0)][lane],
+                                                  downstream ? (clip>>16)&255U : zp_out,
+                                                  downstream ? (clip>>8)&255U : clip&255U);
                         if (dw_writer && lut_offset) code=lookup[lane][code];
                         packed.range(8*lane+7,8*lane)=code;
                     }
@@ -501,7 +510,7 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                     for (unsigned o=0;o<8;++o) {
 #pragma HLS UNROLL
                         packed.range(8*o+7,8*o)=requant_lane(
-                            pending[o],qparam[pending_ob][o],qshift[pending_ob][o],zp_out,clip);
+                            pending[o],qparam[pending_ob][o],qshift[pending_ob][o],zp_out,clip&255U);
                     }
                     if (pointwise) {
 #ifdef MOBILENET_FUSE_LUT
@@ -921,7 +930,7 @@ void fastconv(const word64 *input, const word64 *weights, const word64 *quant, w
     const bool pointwise=kernel==1 && stride==1 && padding==0 && configured_dilation==1;
     if (line_flags && (!(line_flags & 0x8000U) || !pointwise || depthwise ||
         ih!=80 || iw!=144 || ic_words!=2 || oh!=80 || ow!=144 || oc_words!=9 ||
-        zp_in!=121 || zp_out || clip || lut_offset || (dilation & 0x7f00U))) return;
+        zp_in>255 || zp_out>255 || lut_offset || (dilation & 0x7f00U))) return;
     const unsigned row_size=iw*ic_words, output_row_size=ow*oc_words;
     if (!ih || !oh || !iw || !ow || !ic_words || !oc_words ||
         row_size>ROW_WORDS || output_row_size>ROW_WORDS || oc_words>MAX_OUTPUT_WORDS ||

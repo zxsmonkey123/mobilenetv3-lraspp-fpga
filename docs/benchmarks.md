@@ -1,5 +1,13 @@
 # 验收数据
 
+## v1.1 opt16 本地交付
+
+- 125 MHz 长测 60.032012 秒，完成 1,557 帧，持续 25.936 FPS。出帧间隔 P50/P95 为 38.555/38.557 ms，单帧延迟为 45.363/45.365 ms。
+- 冻结首图 113/113 节点逐字节一致。长测零丢帧、零乱序，末帧 DDR 回读一致。
+- 独立复签 WNS +0.008 ns、WHS +0.041 ns、关键 DRC 0，使用 207 DSP。冻结图和扰动参数通过同一 RTL 的 C/RTL 协同仿真。
+
+[首图](../evidence/board/opt16_dynamic/smoke/performance.json) · [长测](../evidence/board/opt16_dynamic/long/performance.json) · [签核](../evidence/timing/opt16_dynamic/signoff_pass.txt) · [协同仿真](../evidence/simulation/opt16_dynamic/fastconv_cosim.rpt)
+
 ## v1.0 opt15 line_016
 
 - 125 MHz，融合开启持续 25.946 FPS（60.010188 秒、1,557 帧），同套 bitstream 与 ELF 关闭融合为 25.340 FPS。墙钟净省 0.921 ms/帧。

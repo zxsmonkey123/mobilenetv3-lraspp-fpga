@@ -1,5 +1,7 @@
 #include "fastconv.h"
 #include "rgb_lut.h"
+#include "../../board/inference.h"
+#include "../../board/program.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -41,7 +43,7 @@ int main() {
 #else
     const auto input=load("STEM_RGB"), weights=load("CONV_WEIGHTS");
     const auto expected=load("CONV_TRACE");
-    if (input.size()<bytes.size() || weights.size()<2176 || expected.size()<pixels*8+2*output_words*8)
+    if (input.size()<bytes.size() || weights.size()<ops[2].data+256 || expected.size()<pixels*8+2*output_words*8)
         return 1;
     for (unsigned c=0;c<3;++c)
         for (unsigned j=0;j<256;++j)
@@ -54,12 +56,15 @@ int main() {
                 const unsigned tap=channel/3;
                 const unsigned byte=channel%8;
                 coeff[(4*group+channel/8)*8+lane].range(8*byte+7,8*byte)=
-                    weights[768+(9*group+tap)*64+lane*8+channel%3];
+                    weights[ops[1].data+(9*group+tap)*64+lane*8+channel%3];
             }
 #else
     pack(coeff,weights.data()+768,1152);
 #endif
-    pack(quant,weights.data()+1920,256);
+    pack(quant,weights.data()+ops[1].quant,256);
+    const unsigned table_word=64;
+    for (unsigned i=0;i<256;++i)
+        coeff[table_word+i/8].range(8*(i%8)+7,8*(i%8))=weights[ops[2].data+i];
 #endif
     pack(rgb,bytes.data(),bytes.size());
     for (unsigned i=0;i<pixels;++i) {
@@ -68,10 +73,10 @@ int main() {
             image[i].range(8*c+7,8*c)=rgb_lut[c][bytes[i*3+c]];
     }
     // Exercise the deployed path twice with the frozen image: once
-    // before activation and once with the ROM selected by the firmware.
+    // before activation and once with the DDR table appended by the firmware.
     for (unsigned selector=0;selector<2;++selector) {
         fastconv(rgb.data(),coeff.data(),quant.data(),actual.data(),h,w,1,oh,ow,2,
-                 3,2,1,0xe01,0,zp,112,0,selector,overlap.data(),trace.data());
+                 3,2,1,0xe01,0,zp,112,0,selector ? table_word : 0,overlap.data(),trace.data());
         for (unsigned i=0;i<pixels;++i) {
             if (trace[i]!=image[i]) return 3;
             for (unsigned byte=0;byte<8;++byte)
