@@ -26,6 +26,28 @@ python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.5
 
 将 `COM5` 改为实际串口，并为每次运行选择新的输出目录。若 SDK 安装在其他位置，使用 `--xsct` 指定 `xsct.bat`。脚本通过 JTAG 装载板卡，逐字节比较合成图的逐层 trace、logits 和掩膜。
 
+## 获取与整理 BDD100K 数据集
+
+本仓库不包含 BDD100K 原始数据。请先阅读并遵守 [BDD100K 官方许可](http://bdd-data.berkeley.edu/download.html)（教育、科研与非商业用途免费），通过 [BDD100K 官方项目页](https://www.vis.xyz/bdd100k/) 或 [UC Berkeley 下载页](http://bdd-data.berkeley.edu/download.html) 获取以下两个压缩包（若官方门户临时不可达，也可使用保留原版许可的公开镜像获取同名压缩包）：
+
+- **10K Images**：`bdd100k_images_10k.zip`（含 `train` 7,000 张、`val` 1,000 张 `.jpg`）
+- **Segmentation**：`bdd100k_seg_maps.zip`（含对应 `*_train_id.png` 语义分割标注）
+
+解压后按如下结构整理到同一个数据集根目录（例如 `dataset/`）：
+
+~~~text
+dataset/
+├── bdd100k_images_10k/
+│   ├── train/   # 7,000 张 *.jpg
+│   └── val/     # 1,000 张 *.jpg
+└── bdd100k_seg_maps/
+    └── labels/
+        ├── train/   # 7,000 张 *_train_id.png
+        └── val/     # 1,000 张 *_train_id.png
+~~~
+
+> 说明：只需保留官方 19 类 `*_train_id.png` 标注（无需 `*_color.png`，也无需手动转换 4 类标签）；`models/distill/data.py` 会在加载时通过 `BDD4_LUT` 自动映射为 `Other / Road / Vehicle / Pedestrian`（忽略 `255`）。运行 `tools/baseline.py` 时会自动核验 `val` 集 1,000 张图像的文件列表校验和。
+
 - [批测、长测与融合对照](docs/reproduce.md)
 - [HLS、Vivado 和固件构建及驻留换模](docs/build.md)
 - [模型与数据](models/README.md)
