@@ -1,5 +1,7 @@
 # MobileNetV3-Small + LR-ASPP on ALINX AX7021B
 
+This project deploys INT8 MobileNetV3-Small + LR-ASPP for four-class BDD100K semantic segmentation on the ALINX AX7021B. The PS schedules the FPGA inference pipeline and loads model weights and operator parameters from DDR. The v1.5 deployment runs at 125 MHz and sustains 26.660 FPS in the board benchmark.
+
 面向 AX7021B（XC7Z020）的四类 BDD100K INT8 语义分割部署工程。v1.5 沿用 v1.4 的 INT8 权重，更新空间算子复位接线和 ARM 固件，启用 op 2→3 与 op 10→11 融合，支持从 DDR 加载模型算子参数、权重和激活查找表。
 
 | 指标 | v1.5 |
@@ -11,8 +13,52 @@
 | BDD100K val 1,000 张 C 定点 INT8 mIoU | 76.1048% |
 | 行人 IoU | 34.5810% |
 | 合成首图节点校验 | 113/113 逐字节一致 |
+| DSP 用量 | 207 |
+| 独立时序复签 WNS / WHS | +0.126 / +0.027 ns |
+| 关键 DRC 违规 | 0 |
 
-板端计时从已缩放 RGB 在 DDR 中就绪开始，到掩膜写回 DDR 为止。[v1.5 验收数据与计时口径](docs/benchmarks.md)
+板端计时从已缩放 RGB 在 DDR 中就绪开始，到掩膜写回 DDR 为止。[v1.5 验收数据与计时口径](docs/benchmarks.md) · [v1.5 时序签核](evidence/v1.5/signoff_pass.txt)
+
+## 系统架构
+
+~~~mermaid
+flowchart LR
+    subgraph PS_SIDE["处理系统（PS）"]
+        PS["Cortex-A9 固件"]
+        DDR["共享 DDR"]
+        PS <--> DDR
+    end
+    subgraph PL["可编程逻辑（PL）"]
+        HP0["AXI HP0"]
+        HP1["AXI HP1"]
+        CONV["fastconv_0"]
+        POOL["pool_tap（旁路池化）"]
+        MASK["maskpost_0"]
+        GATE["channelgate_0"]
+        SPATIAL["spatialops_0"]
+        HP0 <--> CONV
+        CONV -.->|采集 AXI 写拍| POOL
+        HP1 <--> MASK
+        HP1 <--> GATE
+        HP1 <--> SPATIAL
+    end
+    DDR <--> HP0
+    DDR <--> HP1
+
+    subgraph PIPE["异步帧间流水"]
+        LOGITS["帧 N logits 就绪"] --> POST["maskpost 处理帧 N"]
+        STEM["帧 N+1 首层输出就绪"] -.->|固件启动后处理| POST
+        STEM --> NEXT["继续计算帧 N+1"]
+    end
+~~~
+
+Cortex-A9 通过 AXI GP0 配置各 IP。卷积和后处理经 HP0、HP1 分别访问 DDR，帧 N 的掩膜生成与帧 N+1 的推理重叠。
+
+## 合成图演示
+
+| 合成图输入 | C 定点参考掩膜 | 板端输出掩膜 |
+|---|---|---|
+| ![合成 RGB 输入](evidence/demo/synthetic_rgb.png) | ![C 定点参考掩膜](evidence/demo/synthetic_reference_mask.png) | ![板端输出掩膜](evidence/demo/synthetic_board_mask.png) |
 
 ## 快速上板
 

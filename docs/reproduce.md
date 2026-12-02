@@ -22,7 +22,3 @@ foreach ($mode in 'smoke','batch','long') {
 外部用户按 BDD100K 的获取方式准备数据，并按模型文档重新生成同规格参考。单图合成验证可直接使用 Release。
 
 `evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。板测结果见 [v1.5 验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
-
-## GitHub 发布
-
-把源码、文档和 evidence 目录提交到 Git 仓库，在对应提交上打与交付包对应的版本标签。将 release 目录中的 ZIP 和同名 .zip.sha256 作为 GitHub Release 附件。发布说明链接本版本的 README 和验收记录。发布前确认源码、板级 IP、模型权重和二进制产物的发布授权。
