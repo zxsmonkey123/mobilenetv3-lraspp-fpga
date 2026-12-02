@@ -1,6 +1,6 @@
 # 复现板测
 
-发布包内的 bitstream、ELF、PS7 初始化和权重来自 v1.3 通过实板回归的同一组合。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+v1.4 交付包沿用 v1.3 的 bitstream、ELF 和 PS7 初始化，搭配通过实板回归的 opt19 INT8 权重。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 `README.md` 中的命令。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
@@ -9,9 +9,10 @@
 ~~~powershell
 $python = 'python'
 $port = 'COM5'
+$package = 'release/mobilenetv3-ax7021b-v1.4'
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
-    & $python tools/run_board.py --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
+    & $python tools/run_board.py --package $package --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
     if ($LASTEXITCODE) { throw "Board test failed: $mode" }
 }
 ~~~
@@ -20,7 +21,7 @@ foreach ($mode in 'smoke','batch','long') {
 
 外部用户按 BDD100K 的获取方式准备数据，并按模型文档重新生成同规格参考。单图合成验证可直接使用 Release。
 
-`evidence/opt18-r4/` 保存第四版复签报告。板测结果见 [v1.3 验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
+`evidence/opt18-r4/` 保存第四版复签报告。板测结果见 [v1.4 验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
 
 ## GitHub 发布
 

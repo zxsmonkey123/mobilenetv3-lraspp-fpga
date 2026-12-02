@@ -18,7 +18,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.3"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.4"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -232,7 +232,7 @@ def main():
     if not match or abs(float(match[1])-float(acceptance["actual_mhz"])) > 0.02:
         raise RuntimeError("Live FCLK differs from implementation")
     result = dict(line_fused=bool(line_mode) if dynamic else line_fused,
-                  line_fused_requested=line_fused, resident_model_reload=args.reload_model, last_frame_layer_counters=layer_counters, mode=args.mode, variant=args.variant, firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"], program_sha256=graph["program_sha256"],
+                  line_fused_requested=line_fused, resident_model_reload=args.reload_model, last_frame_layer_counters=layer_counters, mode=args.mode, variant=args.variant, package_version=manifest.get("version"), firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"], program_sha256=graph["program_sha256"],
                   rgb_sha256=sha(rgb), system_bit_sha256=sha(build/"system.bit"),
                   firmware_sha256=sha(build/"mobilenet.elf"),
                   timer_start="resized RGB ready in board DDR", timer_stop="mask ready in board DDR",

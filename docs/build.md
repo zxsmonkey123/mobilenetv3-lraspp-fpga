@@ -1,6 +1,6 @@
 # 从源码重建
 
-推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。首次只需上板验证时可直接使用发布包。
+推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。v1.4 沿用这套硬件。HLS 重建继续使用 v1.3 冻结测试向量，先将 v1.3 交付包也解压到 `release/`。上板验证可直接使用 v1.4 包。
 
 ~~~powershell
 # 在 PowerShell 中从仓库根目录执行
@@ -24,7 +24,7 @@ HLS 重建四个 IP。卷积 IP 还会使用已保留的脚本重定时乘法器
 
 ### 复用板上已装载的 bitstream 和 ELF
 
-完成一次 v1.3 smoke 后，保持板卡供电，使用与上一次相同的首图 RGB、相同 bitstream 和 ELF 的新模型包，运行：
+完成一次 v1.4 smoke 后，保持板卡供电，使用与上一次相同的首图 RGB、相同 bitstream 和 ELF 的新模型包，运行：
 
 ~~~powershell
 python tools/run_board.py --package <新模型包> --baseline <原输入目录> --reference <新模型参考目录> --mode smoke --reload-model --port COM5 --out runs/reload

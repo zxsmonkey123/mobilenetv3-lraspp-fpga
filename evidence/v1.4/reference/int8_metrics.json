@@ -1,0 +1,88 @@
+{
+  "val_sha256": "cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef",
+  "checkpoint_sha256": "5313fe457c23aaf487b8dc4e700aed3e25759ea2a9a1a88f722b8c7fda2fab41",
+  "weights_sha256": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
+  "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
+  "framework_int8": {
+    "mIoU": 76.14839138579858,
+    "per_class_iou": {
+      "Other": 95.29345084034486,
+      "Road": 91.28635866270892,
+      "Vehicle": 83.29775536311821,
+      "Pedestrian": 34.71600067702227
+    },
+    "pedestrian_precision": 53.67048328916658,
+    "pedestrian_recall": 49.571341684079286,
+    "confusion": [
+      [
+        483270024,
+        6164992,
+        5383491,
+        583042
+      ],
+      [
+        5319480,
+        188551270,
+        4295201,
+        92132
+      ],
+      [
+        5752545,
+        2030868,
+        90949887,
+        339353
+      ],
+      [
+        665185,
+        95286,
+        435135,
+        1175280
+      ]
+    ]
+  },
+  "fixed_int8": {
+    "mIoU": 76.10477668078005,
+    "per_class_iou": {
+      "Other": 95.2900112137961,
+      "Road": 91.2830355529101,
+      "Vehicle": 83.26505469995863,
+      "Pedestrian": 34.581005256455335
+    },
+    "pedestrian_precision": 53.59082223576586,
+    "pedestrian_recall": 49.363950860564366,
+    "confusion": [
+      [
+        483255925,
+        6167306,
+        5394222,
+        584096
+      ],
+      [
+        5307351,
+        188550230,
+        4308362,
+        92140
+      ],
+      [
+        5763567,
+        2036319,
+        90935479,
+        337288
+      ],
+      [
+        669802,
+        93901,
+        436820,
+        1170363
+      ]
+    ]
+  },
+  "frames": 1000,
+  "output_hashes": {
+    "fixed_logits.bin": "31b5fa252ca0810797f8cdeee0b23a61253d4f626bb6db4f48daf14503f8094d",
+    "fixed_masks.bin": "f7c76436c953a7873488574aec240f5597b825feda05c3a13a035d41a55405d8",
+    "fixed_trace.bin": "291ac9b24f9ce411cd72a901c98c9c034eceec5ea40779e793441bd5de3a71f2",
+    "single_logits.bin": "f862f88e90d68e4c40c1a1fd3adbc6ee977390a686dcabc77e052e6bac2467f6",
+    "single_mask.bin": "ede75080a7b875114bfb454b5d34d29b01bb4f2883628bc52cf02a3c771a4cdc"
+  }
+}
