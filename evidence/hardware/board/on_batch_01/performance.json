@@ -5,19 +5,19 @@
   "last_frame_layer_counters": [
     {
       "op": 10,
-      "elapsed_us": 1699,
-      "pl_cycles": 212347,
+      "elapsed_us": 1698,
+      "pl_cycles": 212317,
       "read_beats": 23553,
       "write_beats": 25920
     }
   ],
-  "mode": "smoke",
+  "mode": "batch",
   "variant": "post_fusedrom",
-  "firmware": "opt18_single_writer",
+  "firmware": "v1.3",
   "fclk_mhz": 124.999999,
   "weights_sha256": "39c9da2f2f4b5ec555c7a6915d6ed3d72a8abcbcfd0ed3f670e2bcbf90b4e429",
   "program_sha256": "202e777868a11789a6f2dfb7eaa52692cbe006ae85067415bd8a728212d73a50",
-  "rgb_sha256": "a1c96ee43b707888754f98c6f7f8f380036d4e5b42de660f96bd4a683cf91c03",
+  "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
   "system_bit_sha256": "dfbdaa02cfc388407762fa6648ec4ee9effd91ed49ab146d20cf4ed0ea842de7",
   "firmware_sha256": "ba09ceca2bf5141039f1225fad56ebdaea6c050e40ad43b549ed2c03f96c9956",
   "timer_start": "resized RGB ready in board DDR",
@@ -35,20 +35,28 @@
     {
       "op": 2,
       "elapsed_us": 5003,
-      "pl_cycles": 625382,
+      "pl_cycles": 625410,
       "read_beats": 69298,
       "write_beats": 23040
     }
   ],
-  "logits_sha256": "9afeefe6ee6ab6e9cf25e546ea43f4ec2b2f425acb69f02a2ba006e84cb6067d",
-  "masks_sha256": "76b9c7d1a5a8b720c1eb01a373cde2cebbb6fd13bf1ff1fbc0f5161803760529",
-  "byte_exact_frames": 1,
+  "async_mask": true,
+  "mask_schedule": 2,
+  "resident_rgb": false,
+  "max_inflight": 2,
+  "submitted_frames": 100,
+  "completed_frames": 100,
+  "dropped_frames": 0,
+  "reordered_frames": 0,
+  "logits_sha256": "04ac833fea8b031c5805fef000b045657aed2a31a2969e8ff921a8b97f8a72e3",
+  "masks_sha256": "4d70ca804df1d3b90e6a45d777e655df00ed3cc395cd5814dd20a38e693b31a7",
+  "byte_exact_frames": 100,
   "timing_ms": {
     "end_to_end": {
-      "mean_ms": 39.385,
-      "p50_ms": 39.385,
-      "p95_ms": 39.385,
-      "max_ms": 39.385
+      "mean_ms": 48.21677,
+      "p50_ms": 48.322,
+      "p95_ms": 48.332,
+      "max_ms": 48.338
     },
     "dma": {
       "mean_ms": 0.0,
@@ -63,16 +71,16 @@
       "max_ms": 0.0
     },
     "conv_axi_ddr": {
-      "mean_ms": 31.011,
-      "p50_ms": 31.011,
-      "p95_ms": 31.011,
-      "max_ms": 31.011
+      "mean_ms": 31.13495,
+      "p50_ms": 31.174,
+      "p95_ms": 31.179,
+      "max_ms": 31.183
     },
     "conv_cache": {
-      "mean_ms": 0.028,
+      "mean_ms": 0.02768,
       "p50_ms": 0.028,
       "p95_ms": 0.028,
-      "max_ms": 0.028
+      "max_ms": 0.029
     },
     "activation_lut": {
       "mean_ms": 0.0,
@@ -81,52 +89,37 @@
       "max_ms": 0.0
     },
     "global_pool": {
-      "mean_ms": 0.466,
+      "mean_ms": 0.46638999999999997,
       "p50_ms": 0.466,
-      "p95_ms": 0.466,
-      "max_ms": 0.466
+      "p95_ms": 0.467,
+      "max_ms": 0.467
     },
     "channel_gate": {
-      "mean_ms": 3.797,
-      "p50_ms": 3.797,
-      "p95_ms": 3.797,
-      "max_ms": 3.797
+      "mean_ms": 3.82802,
+      "p50_ms": 3.829,
+      "p95_ms": 3.829,
+      "max_ms": 3.83
     },
     "internal_resize": {
-      "mean_ms": 0.726,
+      "mean_ms": 0.72612,
       "p50_ms": 0.726,
-      "p95_ms": 0.726,
-      "max_ms": 0.726
+      "p95_ms": 0.727,
+      "max_ms": 0.727
     },
     "residual_and_fusion": {
-      "mean_ms": 0.974,
-      "p50_ms": 0.974,
-      "p95_ms": 0.974,
-      "max_ms": 0.974
+      "mean_ms": 0.97663,
+      "p50_ms": 0.977,
+      "p95_ms": 0.98,
+      "max_ms": 0.982
     },
     "postprocess_and_output": {
-      "mean_ms": 2.084,
-      "p50_ms": 2.084,
-      "p95_ms": 2.084,
-      "max_ms": 2.084
+      "mean_ms": 2.12284,
+      "p50_ms": 2.123,
+      "p95_ms": 2.125,
+      "max_ms": 2.125
     }
   },
-  "fps_from_frame_mean": 25.39037704709915,
-  "byte_exact_operations": 113,
-  "trace_bytes": 13265672,
-  "trace_sha256": "da2c642de19a96e165f90556b8449c492d3e272999802d0ea2dc2db4cd743b0d",
-  "conv_split_ms": {
-    "pointwise": 17.171,
-    "regular_spatial": 5.003,
-    "depthwise": 8.836
-  },
-  "pool_writer": {
-    "op": 72,
-    "elapsed_us": 1274,
-    "write_wait_cycles": 0
-  },
-  "pool_fused": {
-    "count": 10,
-    "ddr_read_bytes_avoided": 1618560
-  }
+  "fps_from_frame_mean": 20.739672109931877,
+  "wall_us": 4122538,
+  "batch_fps_with_crc_uart": 24.25690193759281
 }

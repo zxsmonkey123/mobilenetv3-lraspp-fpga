@@ -13,14 +13,12 @@ def build_model(spec):
     raise ValueError(f"Unknown model: {spec['model']}")
 
 
-def load_model_weights(model, path, allow_dsnet_aux=False):
+def load_model_weights(model, path):
     checkpoint = torch.load(path, map_location='cpu', weights_only=True)
     state = checkpoint.get('model', checkpoint.get('state_dict', checkpoint))
     clean = {}
     for key, value in state.items():
         key = key.removeprefix('module.').removeprefix('model.')
-        if allow_dsnet_aux and key.startswith(('seghead_p.', 'seghead_d.')):
-            continue
         if key in clean:
             raise ValueError(f'Duplicate checkpoint entry: {key}')
         clean[key] = value

@@ -1,6 +1,6 @@
 # 从源码重建
 
-推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。v1.4 沿用这套硬件。HLS 重建继续使用 v1.3 冻结测试向量，先将 v1.3 交付包也解压到 `release/`。上板验证可直接使用 v1.4 包。
+推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。v1.4 重训 INT8 模型沿用 v1.3/v1.4 硬件基线。[硬件签核](../evidence/hardware/timing/signoff_pass.txt)HLS 重建继续使用 v1.3 冻结测试向量，先将 v1.3 交付包也解压到 `release/`。上板验证可直接使用 v1.4 包。
 
 ~~~powershell
 # 在 PowerShell 中从仓库根目录执行

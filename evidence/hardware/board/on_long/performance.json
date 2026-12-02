@@ -13,7 +13,7 @@
   ],
   "mode": "long",
   "variant": "post_fusedrom",
-  "firmware": "opt18_single_writer",
+  "firmware": "v1.3",
   "fclk_mhz": 124.999999,
   "weights_sha256": "39c9da2f2f4b5ec555c7a6915d6ed3d72a8abcbcfd0ed3f670e2bcbf90b4e429",
   "program_sha256": "202e777868a11789a6f2dfb7eaa52692cbe006ae85067415bd8a728212d73a50",

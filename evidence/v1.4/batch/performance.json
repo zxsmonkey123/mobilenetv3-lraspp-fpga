@@ -13,7 +13,7 @@
   ],
   "mode": "batch",
   "variant": "post_fusedrom",
-  "firmware": "opt18_single_writer",
+  "firmware": "v1.3",
   "fclk_mhz": 124.999999,
   "weights_sha256": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
   "program_sha256": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c",

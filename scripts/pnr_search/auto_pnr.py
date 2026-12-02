@@ -1,4 +1,4 @@
-"""Run the offline Vivado 2018.3 search from opt17."""
+"""Run the offline Vivado 2018.3 place-and-route search."""
 
 import argparse
 import csv
@@ -164,7 +164,7 @@ def main():
 
     out.mkdir(parents=True, exist_ok=True)
     study = optuna.create_study(
-        study_name="opt17_125mhz", storage=f"sqlite:///{(out / 'study.db').as_posix()}",
+        study_name="ax7021b_125mhz", storage=f"sqlite:///{(out / 'study.db').as_posix()}",
         sampler=optuna.samplers.TPESampler(), direction="maximize", load_if_exists=True,
     )
     with dcp.open("rb") as stream:

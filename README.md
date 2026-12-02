@@ -29,3 +29,5 @@ python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.4
 - [批测、长测与融合对照](docs/reproduce.md)
 - [HLS、Vivado 和固件构建及驻留换模](docs/build.md)
 - [模型与数据](models/README.md)
+
+本仓库代码采用 [MIT License](LICENSE)，BDD100K 数据集与上游预训练权重沿用各自原始许可。

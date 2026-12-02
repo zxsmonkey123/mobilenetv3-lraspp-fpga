@@ -1,5 +1,5 @@
-# Board runner for Windows and Python 3.11.
+# Board runner dependencies (Windows + Python 3.11)
 # See models/README.md for software evaluation dependencies.
-numpy==2.4.6
-Pillow==13.0.0
-pyserial==3.5
+numpy>=1.26
+Pillow>=10.0
+pyserial>=3.5
