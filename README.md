@@ -1,6 +1,6 @@
 # MobileNetV3-Small + LR-ASPP on ALINX AX7021B
 
-面向 AX7021B（XC7Z020）的四类 BDD100K 语义分割部署工程。发布版本 v1.1 对应已验收的 opt16 动态权重包，默认开启 op 10→11 融合，PL 工作在 125 MHz。
+面向 AX7021B（XC7Z020）的四类 BDD100K 语义分割部署工程。发布版本 v1.1，PL 运行在 125 MHz，支持 DDR 动态激活 LUT 与 op 10→11 层间融合。
 
 | 指标 | 结果 |
 |---|---:|
@@ -25,12 +25,11 @@ python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-01
 
 串口号按实际连接填写。XSCT 安装在其他位置时加 `--xsct "实际路径/xsct.bat"`。脚本会复位板卡，通过 JTAG 装载并校验板端输出。每次使用新的输出目录。成功时可查看 `performance.json`、`first_board_mask.png` 和原始日志。快速上板包的输入是合成 RGB 测试图。
 
-- [opt16 冻结首图逐层验证](evidence/board/opt16_dynamic/smoke/performance.json)
+- [冻结首图逐层验证](evidence/board/smoke/performance.json)
 - [正式板测数据复跑与文件结构](docs/reproduce.md)
 - [HLS、Vivado 和固件构建](docs/build.md)
 - [模型输入、类别和权重说明](models/README.md)
-- [优化记录](docs/optimization.md)
 - [公开发布前的许可说明](LICENSE.md)
 
 
-[交付包上板复验](docs/benchmarks.md#v11-opt16-本地交付)
+[v1.1 验收数据](docs/benchmarks.md)

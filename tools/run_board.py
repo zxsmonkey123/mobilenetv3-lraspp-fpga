@@ -105,7 +105,6 @@ def main():
     args.variant = "post_fusedrom"
     args.firmware = manifest["firmware"]
     line_fused = bool(manifest.get("default_line_fused")) and not args.no_line_fused
-    candidate = True
     schedule = 0 if args.serial else 2
     acceptance = dict(line.split("=", 1) for line in (build / "acceptance.txt").read_text().splitlines())
     signed = dict(line.split("=", 1) for line in (build / "signoff_pass.txt").read_text().splitlines())
@@ -136,14 +135,9 @@ def main():
     line_mode, layer_counters = None, []
     trace_bytes = stress_count = wall_us = 0
     stress_last = conv_split = None
-    dw_reads = []
-    dw_phases = []
-    conv_rows = []
     pool_writer = None
     pool_fused = None
     pipeline = None
-    pointwise_rows = []
-    classifier_rows = []
     with serial.Serial(args.port, 115200, timeout=0.5) as uart, (args.out/"uart.log").open("wb") as uart_log:
         uart.reset_input_buffer()
         program_args = [build, mode, count, rgb, hex(crc), schedule, int(line_fused)]
@@ -179,21 +173,10 @@ def main():
             if kind == "CONV_SPLIT":
                 conv_split = {key:int(raw)/1000 for key,raw in zip(
                     ("pointwise","regular_spatial","depthwise"),fields[1:],strict=True)}
-            if kind == "DW_READ":
-                i, elapsed, beats = map(int, fields[1:])
-                dw_reads.append((i, elapsed, beats))
-            if kind == "DW_PHASE":
-                dw_phases.append(tuple(map(int, fields[1:])))
-            if kind == "CONV_OP":
-                conv_rows.append(tuple(map(int, fields[1:])))
             if kind == "POOL_WRITER":
                 pool_writer = tuple(map(int, fields[1:]))
             if kind == "POOL_FUSED":
                 pool_fused = tuple(map(int, fields[1:]))
-            if kind == "PW":
-                pointwise_rows.append(tuple(map(int, fields[1:])))
-            if kind == "PW104":
-                classifier_rows.append(tuple(map(int, fields[1:])))
             if kind == "STRESS_LAST":
                 stress_last = int(fields[1]),int(fields[2],16),int(fields[3],16)
             if kind == "PIPELINE":
@@ -213,10 +196,10 @@ def main():
 
     if dynamic and (line_mode not in (0, 1) or
                     [row["op"] for row in layer_counters] != ([10] if line_mode else [10, 11])):
-        raise RuntimeError("Missing opt16 fusion mode or layer counters")
+        raise RuntimeError("Missing line-fusion mode or layer counters")
     outputs = args.out/"board_logits.bin", args.out/"board_masks.bin"
     extra = args.out/("board_trace.bin" if trace_bytes else "long_latency_us.bin")
-    upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,11 if candidate else 1],
+    upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,11],
                   args.out/"readback.log", 600)
     match = re.search(r"LIVE_FCLK_MHZ=([0-9.]+)",upload)
     if not match or abs(float(match[1])-float(acceptance["actual_mhz"])) > 0.02:
@@ -228,7 +211,7 @@ def main():
                   timer_start="resized RGB ready in board DDR", timer_stop="mask ready in board DDR",
                   timer_excludes=["JPEG decode", "PIL resize", "JTAG transfer", "CRC/UART"],
                   latency_percentiles="nearest rank")
-    if candidate and mode:
+    if mode:
         expected_count = count if mode == 1 else stress_count
         expected_inflight = 2 if schedule else 1
         if pipeline != (expected_count,expected_count,expected_inflight,0):
@@ -295,22 +278,6 @@ def main():
         result["timing_ms"] = {key:summary([f[key] for f in frames]) for key in FRAME_FIELDS[1:]}
         result["fps_from_frame_mean"] = 1000/result["timing_ms"]["end_to_end"]["mean_ms"]
         report(args.out/"frames.json",frames)
-        if classifier_rows:
-            if [frame for frame, _ in classifier_rows] != list(range(count)):
-                raise RuntimeError("Missing or out-of-order classifier timings")
-            result["classifier_cbr_0"] = summary([elapsed for _, elapsed in classifier_rows])
-        if args.firmware == "direct_profile":
-            ids = [i for i, op in enumerate(graph["ops"]) if op.get("kernel") == 1]
-            if len(ids) != 44 or [(frame, slot) for frame, slot, _ in pointwise_rows] != [
-                (frame, slot) for frame in range(count) for slot in range(len(ids))
-            ]:
-                raise RuntimeError("Missing or out-of-order pointwise timings")
-            result["pointwise_layers"] = [
-                dict(op=i, name=graph["ops"][i]["name"],
-                     **summary([elapsed for _, index, elapsed in pointwise_rows if index == slot]))
-                for slot, i in enumerate(ids)
-            ]
-            report(args.out/"pointwise_frames.json", pointwise_rows)
         image = Image.frombytes("P",(576,320),masks[:MASK_BYTES])
         image.putpalette([50,54,62,128,64,128,20,100,220,250,55,65] + [0]*756)
         image.save(args.out/"first_board_mask.png")
@@ -329,68 +296,32 @@ def main():
             verify(actual,expected,"complete layer trace")
             result.update(byte_exact_operations=len(layout), trace_bytes=trace_bytes,
                           trace_sha256=sha(extra), conv_split_ms=conv_split)
-            if args.firmware == "rgb_pair_conv":
-                expected = [i for i, op in enumerate(graph["ops"]) if op["kind"] == "CONV"]
-                if [op for op, _ in conv_rows] != expected or any(us <= 0 for _, us in conv_rows):
-                    raise RuntimeError("Incomplete convolution profile")
-                result["convolution_layers"] = [
-                    dict(op=op, name=layout[op]["name"], elapsed_us=us)
-                    for op, us in conv_rows
-                ]
-            if os.environ.get("MOBILENET_CONV_EXPERIMENT") in ("poolw", "ptap", "rtap", "a3", "a3dense", "a3dense_slim", "a3dense_reg", "a3dense_packed", "a3m", "a3s", "a28", "a24", "a28q", "a28b", "ab8", "ab4", "ab8q", "ab8b", "ab8m", "ab8s"):
-                if not pool_writer or pool_writer[0] != 72 or pool_writer[1] <= 0:
-                    raise RuntimeError("Missing pool writer profile")
+            if pool_writer:
                 result["pool_writer"] = dict(op=pool_writer[0], elapsed_us=pool_writer[1],
                                              write_wait_cycles=pool_writer[2])
-            if args.firmware == "rgb_pair_pa" or candidate:
-                pools = [op for op in graph["ops"] if op["kind"] == "POOL"]
-                total = sum(graph["ops"][op["inputs"][0]]["allocated"] for op in pools)
-                if pool_fused != (len(pools), total):
-                    raise RuntimeError("Not every pool consumed captured AXI writes")
-            if pool_fused is not None:
-                result["pool_fused"] = dict(count=pool_fused[0], ddr_read_bytes_avoided=pool_fused[1])
-            if os.environ.get("MOBILENET_CONV_EXPERIMENT") in ("dwparity", "pwreg_dwparity", "pwreg_dwstream", "rgb_dw", "poolw", "ptap", "rtap", "a3", "a3dense", "a3dense_slim", "a3dense_reg", "a3dense_packed", "a3m", "a3s", "a28", "a24", "a28q", "a28b", "ab8", "ab4", "ab8q", "ab8b", "ab8m", "ab8s", "rgb_dw_rq2","rqreg", "rqdsp", "pwreg_dwprobe"):
-                if [i for i, _, _ in dw_reads] != [72, 82, 93] or any(
-                    elapsed <= 0 or beats <= 0 for _, elapsed, beats in dw_reads
-                ):
-                    raise RuntimeError("Missing dilated depthwise AXI measurements")
-                result["dilated_dw"] = [
-                    dict(op=i, name=layout[i]["name"], elapsed_ms=elapsed/1000,
-                         axi_read_beats=beats, axi_read_bytes=8*beats)
-                    for i, elapsed, beats in dw_reads
-                ]
-            if dw_phases and any(row[3] > 0 for row in dw_phases):
-                precise_reads = os.environ.get("MOBILENET_CONV_EXPERIMENT") in ("pwreg_dwstream", "pwreg_dwprobe")
-                fields = ("op", "elapsed_us", "read_beats", "dot_cycles", "requant_cycles",
-                          "write_loop_cycles", "write_beats",
-                          "read_wait_cycles" if precise_reads else "rready_no_rvalid_cycles",
-                          "write_wait_cycles")
-                result["depthwise_phases"] = [
-                    dict(zip(fields, row, strict=True), name=layout[row[0]]["name"])
-                    for row in dw_phases
-                ]
-            elif dw_phases:
-                result["depthwise_phase_status"] = "phase registers returned zero"
+            pools = [op for op in graph["ops"] if op["kind"] == "POOL"]
+            total = sum(graph["ops"][op["inputs"][0]]["allocated"] for op in pools)
+            if pool_fused != (len(pools), total):
+                raise RuntimeError("Not every pool consumed captured AXI writes")
+            result["pool_fused"] = dict(count=pool_fused[0], ddr_read_bytes_avoided=pool_fused[1])
     else:
         raw = np.fromfile(extra,dtype="<u4")
-        times = raw
-        if candidate:
-            if len(raw) != stress_count*11 or stress_count < 2:
-                raise RuntimeError("Incomplete pipeline telemetry")
-            sequence, indices, times, intervals, overlap, conv, cache, output, wait, mask, mask_cache = raw.reshape(-1,11).T
-            if not (np.array_equal(sequence,np.arange(stress_count)) and
-                    np.array_equal(indices,sequence % count) and intervals[0] == 0 and
-                    np.all(intervals[1:]) and np.all(overlap <= mask) and
-                    (np.any(overlap) if schedule else not np.any(overlap))):
-                raise RuntimeError("Invalid pipeline timing or sequence")
-            result.update(completion_interval=summary(intervals[1:]), overlap=summary(overlap),
-                          conv_axi_ddr=summary(conv), conv_cache=summary(cache),
-                          compact_logits_flush=summary(output), padded_logits_copy_bytes_per_frame=0,
-                          mask_cache_flush=summary(mask_cache), mask_poll_wait=summary(wait),
-                          mask_launch_to_observed_completion=summary(mask),
-                          telemetry_columns=["sequence","input","latency_us","interval_us","overlap_us",
-                                             "conv_us","cache_us","output_us","wait_us",
-                                             "mask_elapsed_us","mask_cache_us"])
+        if len(raw) != stress_count*11 or stress_count < 2:
+            raise RuntimeError("Incomplete pipeline telemetry")
+        sequence, indices, times, intervals, overlap, conv, cache, output, wait, mask, mask_cache = raw.reshape(-1,11).T
+        if not (np.array_equal(sequence,np.arange(stress_count)) and
+                np.array_equal(indices,sequence % count) and intervals[0] == 0 and
+                np.all(intervals[1:]) and np.all(overlap <= mask) and
+                (np.any(overlap) if schedule else not np.any(overlap))):
+            raise RuntimeError("Invalid pipeline timing or sequence")
+        result.update(completion_interval=summary(intervals[1:]), overlap=summary(overlap),
+                      conv_axi_ddr=summary(conv), conv_cache=summary(cache),
+                      compact_logits_flush=summary(output), padded_logits_copy_bytes_per_frame=0,
+                      mask_cache_flush=summary(mask_cache), mask_poll_wait=summary(wait),
+                      mask_launch_to_observed_completion=summary(mask),
+                      telemetry_columns=["sequence","input","latency_us","interval_us","overlap_us",
+                                         "conv_us","cache_us","output_us","wait_us",
+                                         "mask_elapsed_us","mask_cache_us"])
         if wall_us < 60_000_000 or len(times) != stress_count or not np.all(times):
             raise RuntimeError("Long run incomplete")
         if stress_last is None or stress_last[0] != (stress_count-1)%count:

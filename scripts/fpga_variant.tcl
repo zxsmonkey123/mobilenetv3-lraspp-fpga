@@ -1,5 +1,5 @@
-if {![info exists ::env(FASTSCNN_VARIANT)]} {error "Select dw, fused, dwr, fusedr, post, post_dw, post_fused, post_dwr or post_fusedr"}
-set variant $::env(FASTSCNN_VARIANT)
+if {![info exists ::env(FPGA_VARIANT)]} {error "Select dw, fused, dwr, fusedr, post, post_dw, post_fused, post_dwr or post_fusedr"}
+set variant $::env(FPGA_VARIANT)
 if {$variant ni {dw fused dwr fusedr fusedrom post post_dw post_fused post_dwr post_fusedr post_fusedrom}} {error "Unsupported MobileNetV3 variant: $variant"}
 set hls_name hls_$variant
 if {$variant eq "post_dw"} {set hls_name hls_dw}

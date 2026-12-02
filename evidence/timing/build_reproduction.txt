@@ -1,6 +1,0 @@
-Vivado 2018.3 cold rebuild vs v1.0.0 release:
-Configuration payload SHA-256 (both bitstreams):
-48ee4260d067e6b72f4ccbad33ff2a104222dadc69a416a22e50bc8377d3bb5d
-The comparison excludes the Xilinx .bit header.
-Recompiled ARM ELF SHA-256 (both builds):
-58346de14d7879b2f8254dca679090e2b88585b0f3d47935b2ee12c9cf84627a

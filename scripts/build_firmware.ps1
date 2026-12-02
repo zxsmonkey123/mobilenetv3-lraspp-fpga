@@ -10,7 +10,7 @@ $gcc=Join-Path $SdkRoot 'gnu/aarch32/nt/gcc-arm-none-eabi/bin/arm-none-eabi-gcc.
 $cpu=@('-mcpu=cortex-a9','-mfpu=vfpv3','-mfloat-abi=hard')
 $objects=foreach ($unit in 'board_main','inference') {
     $obj=Join-Path $Out "$unit.o"
-    & $gcc @cpu '-DOPT13_PACKED_STEM=1' -Wall -O3 -c "-I$Bsp/include" -o $obj "$root/board/$unit.c"
+    & $gcc @cpu -Wall -O3 -c "-I$Bsp/include" -o $obj "$root/board/$unit.c"
     if ($LASTEXITCODE) { throw "Compiler failed for $unit" }
     $obj
 }

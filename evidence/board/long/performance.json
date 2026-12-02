@@ -1,12 +1,23 @@
 {
+  "line_fused": true,
+  "line_fused_requested": true,
+  "last_frame_layer_counters": [
+    {
+      "op": 10,
+      "elapsed_us": 1698,
+      "pl_cycles": 212302,
+      "read_beats": 23553,
+      "write_beats": 25920
+    }
+  ],
   "mode": "long",
   "variant": "post_fusedrom",
-  "firmware": "opt14_arena_handoff",
+  "firmware": "v1.1",
   "fclk_mhz": 124.999999,
   "weights_sha256": "39c9da2f2f4b5ec555c7a6915d6ed3d72a8abcbcfd0ed3f670e2bcbf90b4e429",
   "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
-  "system_bit_sha256": "244f0c669d9d587bee34869e57874891cbd6fdabf369c2511551cd4dea046967",
-  "firmware_sha256": "58346de14d7879b2f8254dca679090e2b88585b0f3d47935b2ee12c9cf84627a",
+  "system_bit_sha256": "870baada86aea291ddc03b2297370a13c100a6087495450df16424fa4f188bc4",
+  "firmware_sha256": "3eb9397295950765bd3065ee82a17d4581042579b93193462573d9e7b1316503",
   "timer_start": "resized RGB ready in board DDR",
   "timer_stop": "mask ready in board DDR",
   "timer_excludes": [
@@ -20,36 +31,36 @@
   "mask_schedule": 2,
   "resident_rgb": false,
   "max_inflight": 2,
-  "submitted_frames": 1523,
-  "completed_frames": 1523,
+  "submitted_frames": 1557,
+  "completed_frames": 1557,
   "dropped_frames": 0,
   "reordered_frames": 0,
   "completion_interval": {
-    "mean_ms": 39.403787779237845,
-    "p50_ms": 39.407,
-    "p95_ms": 39.411,
-    "max_ms": 39.417
+    "mean_ms": 38.551482005141395,
+    "p50_ms": 38.555,
+    "p95_ms": 38.557,
+    "max_ms": 38.559
   },
   "overlap": {
-    "mean_ms": 1.9270288903479973,
-    "p50_ms": 1.928,
-    "p95_ms": 1.929,
-    "max_ms": 1.936
+    "mean_ms": 1.9282235067437379,
+    "p50_ms": 1.929,
+    "p95_ms": 1.93,
+    "max_ms": 1.93
   },
   "conv_axi_ddr": {
-    "mean_ms": 32.94737885751806,
-    "p50_ms": 32.947,
-    "p95_ms": 32.95,
-    "max_ms": 32.951
+    "mean_ms": 32.09447206165704,
+    "p50_ms": 32.094,
+    "p95_ms": 32.097,
+    "max_ms": 32.099
   },
   "conv_cache": {
-    "mean_ms": 0.028998686802363758,
+    "mean_ms": 0.028998073217726395,
     "p50_ms": 0.029,
     "p95_ms": 0.029,
     "max_ms": 0.029
   },
   "compact_logits_flush": {
-    "mean_ms": 0.027,
+    "mean_ms": 0.026995504174694925,
     "p50_ms": 0.027,
     "p95_ms": 0.027,
     "max_ms": 0.027
@@ -62,16 +73,16 @@
     "max_ms": 0.164
   },
   "mask_poll_wait": {
-    "mean_ms": 0.0012429415627051871,
+    "mean_ms": 0.001216441875401413,
     "p50_ms": 0.0,
     "p95_ms": 0.0,
-    "max_ms": 1.893
+    "max_ms": 1.894
   },
   "mask_launch_to_observed_completion": {
-    "mean_ms": 1.9282718319107026,
-    "p50_ms": 1.928,
-    "p95_ms": 1.929,
-    "max_ms": 1.936
+    "mean_ms": 1.9294399486191394,
+    "p50_ms": 1.929,
+    "p95_ms": 1.93,
+    "max_ms": 1.93
   },
   "telemetry_columns": [
     "sequence",
@@ -86,16 +97,16 @@
     "mask_elapsed_us",
     "mask_cache_us"
   ],
-  "stress_frames": 1523,
-  "wall_us": 60019319,
-  "last_frame_index": 22,
+  "stress_frames": 1557,
+  "wall_us": 60032012,
+  "last_frame_index": 56,
   "last_frame_byte_exact": true,
-  "sustained_fps": 25.375162953781597,
+  "sustained_fps": 25.93616219293133,
   "end_to_end": {
-    "mean_ms": 46.199156927117535,
-    "p50_ms": 46.202,
-    "p95_ms": 46.207,
-    "max_ms": 46.212
+    "mean_ms": 45.35953757225433,
+    "p50_ms": 45.363,
+    "p95_ms": 45.365,
+    "max_ms": 45.368
   },
-  "latency_sha256": "8d19401bdbdaf323f221bfd0304702e8d45dafa58bc568b76ffce06f90a0478b"
+  "latency_sha256": "1e97e3a4b3fcd9f684594ffab9008c505fe0b12a63be056ef9824bd0490d4f95"
 }

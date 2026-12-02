@@ -1,4 +1,0 @@
-hls_post: 8 Verilog files match after stripping generation timestamps.
-hls_gate32: 9 Verilog files match after stripping generation timestamps.
-hls_spatial64: 7 Verilog files match after stripping generation timestamps.
-hls_fusedrom_dense_packed_rtap: 49 Verilog files match after stripping generation timestamps.

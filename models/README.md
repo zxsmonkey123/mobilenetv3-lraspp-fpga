@@ -5,11 +5,11 @@
 发布包包含 622,144 字节 INT8 权重、模型图和生成头文件。该模型的工作分支使用 BDD100K 的 128 张训练图做校准，独立 1,000 张验证图评估。完整数据按 [BDD100K 官方项目](https://www.vis.xyz/bdd100k/) 获取，并按训练工程的 BDD4 标注结构准备。
 
 数据根目录下，RGB 图放在 `bdd100k_images_10k/{train,val}/`，对应分割标签放在 `bdd100k_seg_maps/labels/{train,val}/`。软件评估根据同名文件配对。
-本地整理版中的 `local_data/model_bundle` 包含训练时使用的模型接口与 FP32 golden，`local_data/checkpoints` 保存原始 checkpoint。软件评估另需 PyTorch、torchvision 和 x64 GCC，`MOBILENET_HOST_GCC` 可指定编译器。以下命令从仓库根目录运行，`$dataset` 指向已有数据集根目录。
+为软件评估准备模型 bundle 和对应的训练 checkpoint。软件评估另需 PyTorch、torchvision 和 x64 GCC，`MOBILENET_HOST_GCC` 可指定编译器。以下命令从仓库根目录运行，`$dataset` 指向已有数据集根目录。
 
 ~~~powershell
-$bundle = './local_data/model_bundle'
-$ckpt = './local_data/checkpoints'
+$bundle = 'C:/path/to/model_bundle'
+$ckpt = 'C:/path/to/checkpoints'
 $dataset = 'C:/path/to/dataset'
 python tools/baseline.py --bundle $bundle --checkpoints $ckpt --dataset $dataset --device cpu --out runs/fp32
 python tools/quantize.py --bundle $bundle --checkpoint "$ckpt/weighted_epoch3_best.pt" --dataset $dataset --tail 0.0002 --device cpu --out runs/ptq

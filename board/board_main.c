@@ -1,9 +1,6 @@
 #include "inference.h"
 #include "program.h"
 #include "runtime_options.h"
-#if MOBILENET_ROM_LUT
-#include "lut_catalog.h"
-#endif
 #include "xmaskpost_hw.h"
 #include "xchannelgate_hw.h"
 #include "xspatialops_hw.h"
@@ -36,17 +33,10 @@
 static XAxiDma dma;
 static uint8_t staging[IMG_BYTES] __attribute__((aligned(64)));
 static unsigned trace_bytes;
-#ifdef OPT13_POOL_DIAG
-static unsigned pool_diag_frame=LIMIT;
-static unsigned pool_diag_bytes;
-#endif
 static uint32_t crc_table[256];
 static XTime layer_time,cache_time,conv_kind_ticks[3];
 static int line_debug, line_fused;
 static unsigned line_us[2], line_reads[2], line_writes[2], line_cycles[2];
-#ifdef MOBILENET_PROFILE_ALL_CONV
-static unsigned conv_us[OP_COUNT];
-#endif
 #ifdef MOBILENET_PROFILE_POOL_WRITER
 static unsigned pool_writer_stalls;
 static unsigned pool_writer_us;
@@ -55,20 +45,6 @@ static unsigned pool_writer_us;
 static struct { unsigned op, elapsed, beats; } dw_profile[3];
 static unsigned dw_count;
 static int dw_collect;
-#ifdef MOBILENET_PROFILE_DW_PHASES
-static struct { unsigned op, beats, elapsed, counter[6]; } dw_phases[OP_COUNT];
-static unsigned dw_phase_count;
-#endif
-#endif
-#ifdef MOBILENET_PROFILE_POINTWISE
-static XTime pointwise_ticks[OP_COUNT];
-static unsigned pointwise_count;
-#endif
-#ifdef MOBILENET_PROFILE_POINTWISE104
-static XTime classifier_ticks;
-#endif
-#ifdef MOBILENET_PROFILE_CONV_PHASES
-static uint32_t phase_data[2][10];
 #endif
 static volatile uint32_t *const config=(volatile uint32_t *)CTRL;
 
@@ -107,36 +83,6 @@ static void poll_mask(void) {
     }
 }
 
-#ifdef OPT13_STAGE_DIAG
-void opt13_stage_diag(unsigned op,const uint8_t *data,unsigned size,int on_pl) {
-    if (pool_diag_frame!=2) return;
-    enum { SAMPLES=32 };
-    uint32_t *header=(uint32_t *)(TRACE+pool_diag_bytes);
-    const unsigned words=size/8;
-    const unsigned samples=words<SAMPLES ? words : SAMPLES;
-#ifdef OPT13_STEM_DIAG
-    if (op==2) {
-        header[0]=pool_diag_frame;
-        header[1]=op;
-        header[2]=0x80000000U | size;
-        Xil_DCacheInvalidateRange((INTPTR)data,size);
-        memcpy(header+3,data,size);
-        pool_diag_bytes+=sizeof(uint32_t)*3+size;
-        return;
-    }
-#endif
-    header[0]=pool_diag_frame;
-    header[1]=op;
-    header[2]=0x80000000U | (samples*8);
-    uint8_t *payload=(uint8_t *)(header+3);
-    for (unsigned i=0;i<samples;++i) {
-        const unsigned offset=8*(samples==1 ? 0 : i*(words-1)/(samples-1));
-        if (on_pl) Xil_DCacheInvalidateRange((INTPTR)(data+offset),8);
-        memcpy(payload+i*8,data+offset,8);
-    }
-    pool_diag_bytes+=sizeof(uint32_t)*3+samples*8;
-}
-#endif
 
 static void init_crc(void) {
     for (unsigned i=0;i<256;++i) {
@@ -162,18 +108,10 @@ void fpga_stem_trace(uint8_t *addr) {
 #endif
 
 #ifdef MOBILENET_POOL_ONE
-#ifndef MOBILENET_POOL_TAP
-static uint32_t pool_sums[288] __attribute__((aligned(64)));
-#endif
 static const Op *pool_owner;
 static unsigned pool_count, pool_bytes;
-#ifdef MOBILENET_POOL_CHECK
-static unsigned pool_frame;
-static uint8_t pool_comparison[320] __attribute__((aligned(64)));
-#endif
 
 static const Op *pool_input(const Op *output, unsigned lut_offset) {
-#ifdef MOBILENET_POOL_ALL
     static const unsigned producers[]={3,19,29,40,51,61,72,82,93,102};
     for (unsigned i=0;i<sizeof(producers)/sizeof(producers[0]);++i) {
         const unsigned op=producers[i];
@@ -181,53 +119,18 @@ static const Op *pool_input(const Op *output, unsigned lut_offset) {
             return output+(lut_offset!=0);
     }
     return NULL;
-#else
-    return lut_offset && output->data==ops[72].data ? output+1 : NULL;
-#endif
 }
 
 int fpga_finish_pool(const Op *input, const Op *output,
-#ifdef MOBILENET_POOL_CHECK
-                     const uint8_t *src,
-#endif
                      uint8_t *dst) {
     if (pool_owner!=input) return 0;
     pool_owner=NULL;
     const int32_t center=(int32_t)(input->h*input->w*input->zero);
     const unsigned channels=pad8(input->c);
-#ifdef MOBILENET_POOL_TAP
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base+0xc0)&0x80000000U)) return -1;
     for (unsigned k=0;k<channels;++k)
         dst[k]=requant_u8((int32_t)Xil_In32(base+0xc4)-center,output->mult,output->shift,output->zero,0);
-#else
-    handoff_cache((const uint8_t *)pool_sums,channels*sizeof(pool_sums[0]),0);
-    for (unsigned k=0;k<channels;++k)
-        dst[k]=requant_u8((int32_t)pool_sums[k]-center,output->mult,output->shift,output->zero,0);
-#endif
-#ifdef MOBILENET_POOL_CHECK
-    if (fpga_gate(input,NULL,output,src,NULL,pool_comparison)) return -1;
-    handoff_cache(pool_comparison,channels,0);
-    for (unsigned k=0;k<channels;++k) {
-        if (dst[k]!=pool_comparison[k]) {
-            xil_printf("POOL_DIFF,%d,%d,%d,%d,%d\r\n",
-                       pool_frame,output->mult,k,dst[k],pool_comparison[k]);
-            return -1;
-        }
-    }
-#endif
-#ifdef OPT13_POOL_DIAG
-    if (pool_diag_frame < 8) {
-        uint32_t *header=(uint32_t *)(TRACE+pool_diag_bytes);
-        header[0]=pool_diag_frame;
-        unsigned id=0;
-        while (id<OP_COUNT && (ops[id].kind!=POOL || ops[id].a!=output->a)) ++id;
-        header[1]=id;
-        header[2]=channels;
-        memcpy(header+3,dst,channels);
-        pool_diag_bytes+=sizeof(uint32_t)*3+channels;
-    }
-#endif
     if (config[1]==0) {
         ++pool_count;
         pool_bytes+=input->h*input->w*channels;
@@ -236,7 +139,6 @@ int fpga_finish_pool(const Op *input, const Op *output,
 }
 #endif
 
-#ifdef OPT13_PACKED_STEM
 enum { STEM_PACKED_BYTES=2*4*8*8 };
 static uint8_t stem_weights[STEM_PACKED_BYTES+256] __attribute__((aligned(64)));
 
@@ -250,7 +152,6 @@ static void prepare_stem_weights(void) {
     memcpy(stem_weights+STEM_PACKED_BYTES,(const void *)(WEIGHTS+ops[2].data),256);
     Xil_DCacheFlushRange((INTPTR)stem_weights,sizeof(stem_weights));
 }
-#endif
 
 static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
                      const uint8_t *weights,const uint8_t *quant,unsigned lut_offset) {
@@ -258,14 +159,6 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     const int fused=first && line_fused;
     if (second && line_fused) return 0;
     const unsigned slot=second ? 1 : 0;
-#ifndef MOBILENET_HANDOFF
-    unsigned src_bytes=tensor_bytes(in);
-    unsigned dst_bytes=tensor_bytes(out);
-    XTime cache_start=ticks();
-    Xil_DCacheFlushRange((INTPTR)src,src_bytes);
-    Xil_DCacheFlushRange((INTPTR)dst,dst_bytes);
-    cache_time+=ticks()-cache_start;
-#endif
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
     reg(XFASTCONV_CONTROL_ADDR_INPUT_V_DATA,(uintptr_t)src);
@@ -277,11 +170,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
         )
         reg(XFASTCONV_CONTROL_ADDR_OVERLAP_V_DATA,(uintptr_t)(fused && !line_debug ?
             dst+(ops[11].offset-ops[10].offset) : dst));
-#ifdef OPT13_PACKED_STEM
     reg(XFASTCONV_CONTROL_ADDR_WEIGHTS_V_DATA,(uintptr_t)(in->kind==INPUT ? stem_weights : weights));
-#else
-    reg(XFASTCONV_CONTROL_ADDR_WEIGHTS_V_DATA,(uintptr_t)weights);
-#endif
     reg(XFASTCONV_CONTROL_ADDR_QUANT_V_DATA,(uintptr_t)quant);
     reg(XFASTCONV_CONTROL_ADDR_IH_DATA,in->h);
     reg(XFASTCONV_CONTROL_ADDR_IW_DATA,in->w);
@@ -301,13 +190,8 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #ifdef MOBILENET_POOL_ONE
     const Op *pooled=pool_input(out,lut_offset);
     if (pooled) {
-#ifdef MOBILENET_POOL_TAP
         const unsigned groups=pad8(out->c)/8;
         reg(0xc0,((out->h*out->w*groups)<<6)|groups);
-#else
-        dilation|=0x4000U;
-        reg(XFASTCONV_CONTROL_ADDR_POOL_SUMS_V_DATA,(uintptr_t)pool_sums);
-#endif
         pool_owner=pooled;
     }
 #endif
@@ -331,13 +215,6 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #ifdef MOBILENET_PROFILE_DW
     const int profile_dw=out->depthwise && out->kernel==5 && out->stride==1 && out->dilation==2;
     unsigned read_start=0;
-#ifdef MOBILENET_PROFILE_DW_PHASES
-    unsigned phase_start[6];
-    if (out->depthwise && dw_collect) {
-        read_start=Xil_In32(base+0xd4);
-        for (unsigned j=0;j<6;++j) phase_start[j]=Xil_In32(base+0xd8+4*j);
-    }
-#endif
     if (profile_dw && dw_collect) {
         if (Xil_In32(base+0xd0)!=0x44575244U || dw_count>=3) return 4;
         read_start=Xil_In32(base+0xd4);
@@ -352,26 +229,8 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     reg(XFASTCONV_CONTROL_ADDR_ZP_OUT_DATA,out->zero);
     reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,out->clip | (fused ?
         ((unsigned)ops[11].clip<<8) | ((unsigned)ops[11].zero<<16) : 0));
-#if MOBILENET_ROM_LUT
-    unsigned selector=0;
-    if (lut_offset) {
-        uint32_t offset=(uintptr_t)weights-WEIGHTS+8*lut_offset;
-        for (unsigned i=0;i<PL_LUT_COUNT;++i) {
-            if (pl_lut_offsets[i]==offset) {
-                selector=i+1;
-                break;
-            }
-        }
-        if (!selector) {
-            xil_printf("LUT_CATALOG_MISS,%x\r\n",offset);
-            return 3;
-        }
-    }
-    reg(XFASTCONV_CONTROL_ADDR_LUT_OFFSET_DATA,selector);
-#elif defined(MOBILENET_FUSE_LUT)
-#ifdef OPT13_PACKED_STEM
+#if defined(MOBILENET_FUSE_LUT)
     if (in->kind==INPUT && lut_offset) lut_offset=STEM_PACKED_BYTES/8;
-#endif
     reg(XFASTCONV_CONTROL_ADDR_LUT_OFFSET_DATA,lut_offset);
 #else
     (void)lut_offset;
@@ -399,14 +258,6 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
         line_writes[slot]=(Xil_In32(base+0xe0)+Xil_In32(base+0xe4)-writes)&0xffffffU;
         line_cycles[slot]=(Xil_In32(base+0xdc)-cycles)&0xffffffU;
     }
-#ifdef MOBILENET_PROFILE_ALL_CONV
-    if (dw_collect) {
-        unsigned op=0;
-        while (op<OP_COUNT && (ops[op].kind!=CONV || ops[op].data!=out->data)) ++op;
-        if (op==OP_COUNT) return 4;
-        conv_us[op]=us(elapsed);
-    }
-#endif
 #ifdef MOBILENET_PROFILE_POOL_WRITER
     if (sample_pool_writer) {
         pool_writer_stalls=(Xil_In32(base+0xd8)-writer_start)&0xffffffU;
@@ -425,37 +276,9 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
             dw_profile[dw_count].beats=(Xil_In32(base+0xd4)-read_start)&0xffffffU;
             ++dw_count;
         }
-#ifdef MOBILENET_PROFILE_DW_PHASES
-        dw_phases[dw_phase_count].op=op;
-        dw_phases[dw_phase_count].elapsed=us(elapsed);
-        dw_phases[dw_phase_count].beats=(Xil_In32(base+0xd4)-read_start)&0xffffffU;
-        for (unsigned j=0;j<6;++j)
-            dw_phases[dw_phase_count].counter[j]=(Xil_In32(base+0xd8+4*j)-phase_start[j])&0xffffffU;
-        ++dw_phase_count;
-#endif
     }
-#endif
-#ifdef MOBILENET_PROFILE_CONV_PHASES
-    if (out->data==ops[10].data || out->data==ops[104].data) {
-        unsigned slot=out->data==ops[10].data ? 0 : 1;
-        if (Xil_In32(base+0xd0)!=0x50485732U) return 4;
-        for (unsigned field=0;field<9;++field)
-            phase_data[slot][field]=Xil_In32(base+0xd4+4*field);
-        phase_data[slot][9]=us(elapsed);
-    }
-#endif
-#ifdef MOBILENET_PROFILE_POINTWISE
-    if (out->kernel==1 && !out->depthwise) pointwise_ticks[pointwise_count++]=elapsed;
-#endif
-#ifdef MOBILENET_PROFILE_POINTWISE104
-    if (out->data==ops[104].data) classifier_ticks=elapsed;
 #endif
     conv_kind_ticks[out->depthwise ? 2 : out->kernel==1 ? 0 : 1]+=elapsed;
-#ifndef MOBILENET_HANDOFF
-    cache_start=ticks();
-    Xil_DCacheInvalidateRange((INTPTR)dst,dst_bytes);
-    cache_time+=ticks()-cache_start;
-#endif
     if (deferred_mask && in->kind==INPUT) {
         Frame *previous=deferred_mask;
         deferred_mask=NULL;
@@ -476,24 +299,13 @@ void handoff_cache(const uint8_t *addr,unsigned bytes,int publish) {
 
 int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
               const uint8_t *gates,uint8_t *dst) {
-#ifndef MOBILENET_HANDOFF
-    handoff_cache(src,tensor_bytes(a),1);
-    if (b) handoff_cache(gates,tensor_bytes(b),1);
-    handoff_cache(dst,tensor_bytes(out),1);
-#endif
     const unsigned base=XPAR_CHANNELGATE_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_INPUT_V_DATA,(uintptr_t)src);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_GATES_V_DATA,(uintptr_t)gates);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_OUTPUT_V_DATA,(uintptr_t)dst);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_PIXELS_DATA,a->h*a->w);
-#ifdef MOBILENET_GATE64
-    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/8);
-#elif defined(MOBILENET_GATE32)
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/4);
-#else
-    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/2);
-#endif
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_POOL_DATA,b==NULL);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZA_DATA,a->zero);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZB_DATA,b ? b->zero : 0);
@@ -504,9 +316,6 @@ int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_AP_CTRL,1);
     while (!(Xil_In32(base)&2))
         if (ticks()-t>COUNTS_PER_SECOND) return 2;
-#ifndef MOBILENET_HANDOFF
-    handoff_cache(dst,tensor_bytes(out),0);
-#endif
     return 0;
 }
 
@@ -518,11 +327,7 @@ int fpga_spatial(const Op *a,const Op *b,const Op *out,const uint8_t *src,
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_B_V_DATA,(uintptr_t)other);
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_OUT_V_DATA,(uintptr_t)dst);
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_RESIZE_DATA,b==NULL);
-#ifdef MOBILENET_SPATIAL64
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_COUNT_DATA,tensor_bytes(out)/8);
-#else
-    Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_COUNT_DATA,tensor_bytes(out)/2);
-#endif
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_ZA_DATA,a->zero);
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_ZB_DATA,b ? b->zero : 0);
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_ZO_DATA,out->zero);
@@ -591,9 +396,6 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     job->mask=(uint8_t *)(MASKS+result*MASK_BYTES);
     job->padded=padded_output[sequence%2];
     const uint8_t *rgb=(const uint8_t *)(INPUTS+input*IMG_BYTES);
-#ifdef OPT13_POOL_DIAG
-    pool_diag_frame=config[1]==1 && job->logits!=(uint8_t *)(LOGITS+LIMIT*LOGIT_BYTES) ? sequence : LIMIT;
-#endif
     if (pending_mask) {
         poll_mask();
         if (pending_mask) pending_mask->overlap_start=job->start;
@@ -603,18 +405,9 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     pool_count=pool_bytes=0;
     pool_owner=NULL;
 #endif
-#ifdef MOBILENET_POOL_CHECK
-    pool_frame=job->input;
-#endif
 #ifdef MOBILENET_PROFILE_DW
     dw_count=0;
     dw_collect=profile && !trace && config[1]==0;
-#ifdef MOBILENET_PROFILE_DW_PHASES
-    dw_phase_count=0;
-#endif
-#endif
-#ifdef MOBILENET_PROFILE_POINTWISE
-    pointwise_count=0;
 #endif
     memset(conv_kind_ticks,0,sizeof(conv_kind_ticks));
     line_debug=trace!=NULL;
@@ -738,12 +531,8 @@ int main(void) {
     if (config[6] && crc32((const uint8_t *)INPUTS,count*IMG_BYTES)!=config[7]) {
         xil_printf("FAIL,resident_rgb_crc\r\n");return 1;
     }
-#ifdef OPT13_PACKED_STEM
     prepare_stem_weights();
-#endif
-#ifdef MOBILENET_HANDOFF
     inference_publish_arena();
-#endif
     XAxiDma_Config *hw=XAxiDma_LookupConfig(XPAR_AXIDMA_0_DEVICE_ID);
     if (!hw || XAxiDma_CfgInitialize(&dma,hw) || XAxiDma_HasSg(&dma)) {
         xil_printf("FAIL,dma_init\r\n");return 1;
@@ -756,9 +545,6 @@ int main(void) {
         xil_printf("FAIL,DDR_DMA_loopback\r\n");return 1;
     }
     xil_printf("BOOT,%d,%d,%d\r\n",mode,count,us(ticks()-t));
-#ifdef MOBILENET_PROFILE_CONV_PHASES
-    Xil_Out32(XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR+0xf8,1);
-#endif
     if (mode) for (unsigned i=0;i<100;++i) {
         if (frame(i%count,LIMIT,0,NULL)) return 1;
         if ((i+1)%25==0) xil_printf("WARMUP,%d\r\n",i+1);
@@ -769,10 +555,6 @@ int main(void) {
         xil_printf("TRACE,%d\r\n",trace_bytes);
         if (frame(0,0,1,NULL)) return 1;
         xil_printf("CONV_SPLIT,%d,%d,%d\r\n",us(conv_kind_ticks[0]),us(conv_kind_ticks[1]),us(conv_kind_ticks[2]));
-#ifdef MOBILENET_PROFILE_ALL_CONV
-        for (unsigned op=0;op<OP_COUNT;++op)
-            if (ops[op].kind==CONV) xil_printf("CONV_OP,%d,%d\r\n",op,conv_us[op]);
-#endif
 #ifdef MOBILENET_PROFILE_POOL_WRITER
         xil_printf("POOL_WRITER,72,%d,%d\r\n",pool_writer_us,pool_writer_stalls);
 #endif
@@ -782,23 +564,10 @@ int main(void) {
 #ifdef MOBILENET_PROFILE_DW
         for (unsigned i=0;i<dw_count;++i)
             xil_printf("DW_READ,%d,%d,%d\r\n",dw_profile[i].op,dw_profile[i].elapsed,dw_profile[i].beats);
-#ifdef MOBILENET_PROFILE_DW_PHASES
-        for (unsigned i=0;i<dw_phase_count;++i) {
-            const unsigned *p=dw_phases[i].counter;
-            xil_printf("DW_PHASE,%d,%d,%d,%d,%d,%d,%d,%d,%d\r\n",dw_phases[i].op,
-                       dw_phases[i].elapsed,dw_phases[i].beats,p[0],p[1],p[2],p[3],p[4],p[5]);
-        }
-#endif
 #endif
     } else if (measured_run(mode,count,config[5])) {
         return 1;
     }
-#ifdef OPT13_POOL_DIAG
-    if (pool_diag_bytes) {
-        Xil_DCacheFlushRange(TRACE,pool_diag_bytes);
-        xil_printf("TRACE,%d\r\n",pool_diag_bytes);
-    }
-#endif
     for (unsigned i=0;i<(line_fused ? 1U : 2U);++i)
         xil_printf("LINE,%d,%d,%d,%d,%d\r\n",10+i,line_us[i],line_cycles[i],line_reads[i],line_writes[i]);
     config[4]=MAGIC;

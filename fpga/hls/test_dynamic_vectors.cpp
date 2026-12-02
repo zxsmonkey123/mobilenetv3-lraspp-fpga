@@ -2,6 +2,7 @@
 #include "maskpost.h"
 #include "inference.h"
 #include "program.h"
+#include "rgb_lut.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -42,17 +43,61 @@ static bool equal(const std::vector<word64> &actual,const uint8_t *expected,unsi
     return true;
 }
 
+static bool check_stem(const char *rgb_path, const std::vector<uint8_t> &weight,
+                       const std::vector<uint8_t> &trace, const unsigned *offset) {
+    const auto rgb=load(rgb_path);
+    if (rgb.size()!=IMG_H*IMG_W*3 ||
+        std::memcmp(rgb_lut,weight.data(),sizeof(rgb_lut))) return false;
+    auto input=words(rgb.data(),rgb.size());
+    input.resize(200000,word64(0));
+    const Op &stem=ops[1];
+    const unsigned table_word=64;
+    std::vector<word64> coeff(16384,word64(0));
+    for (unsigned group=0;group<2;++group)
+        for (unsigned lane=0;lane<8;++lane)
+            for (unsigned channel=0;channel<27;++channel) {
+                const unsigned tap=channel/3, byte=channel%8;
+                coeff[(4*group+channel/8)*8+lane].range(8*byte+7,8*byte)=
+                    weight[stem.data+(9*group+tap)*64+lane*8+channel%3];
+            }
+    const auto lut=words(&weight[ops[2].data],256);
+    for (unsigned i=0;i<lut.size();++i) coeff[table_word+i]=lut[i];
+    auto quant=words(&weight[stem.quant],256);
+    quant.resize(1152,word64(0));
+    std::vector<word64> output, image, overlap(200000,word64(0));
+    for (unsigned selector=0;selector<2;++selector) {
+        output.resize(200000,word64(0));
+        image.resize(200000,word64(0));
+        fastconv(input.data(),coeff.data(),quant.data(),output.data(),
+                 IMG_H,IMG_W,1,stem.h,stem.w,2,stem.kernel,stem.stride,stem.padding,
+                 0xe00U | stem.dilation,stem.depthwise,ops[0].zero,stem.zero,stem.clip,selector ? table_word : 0,
+                 overlap.data(),image.data());
+        output.resize(tensor_bytes(&stem)/8);
+        image.resize(tensor_bytes(&ops[0])/8);
+        if (!equal(image,&trace[offset[0]],0) ||
+            !equal(output,&trace[offset[1+selector]],1+selector)) return false;
+    }
+    std::printf("RGB_STEM_FROZEN_PASS\n");
+    return true;
+}
+
 int main() {
     const char *package=std::getenv("MOBILENET_VECTOR_PACKAGE");
     const char *reference=std::getenv("MOBILENET_VECTOR_REFERENCE");
     if (!package || !reference) return 1;
     std::vector<uint8_t> weight=load(std::string(package)+"/weights.bin");
     std::vector<uint8_t> trace=load(std::string(reference)+"/fixed_trace.bin");
-    std::vector<uint8_t> mask=load(std::string(reference)+"/single_mask.bin");
+    const char *rgb=std::getenv("MOBILENET_VECTOR_RGB");
+    const char *mask_file=rgb ? "/expected_mask.bin" : "/single_mask.bin";
+    std::vector<uint8_t> mask=load(std::string(reference)+mask_file);
     unsigned offset[OP_COUNT+1]={0};
     for (unsigned i=0;i<OP_COUNT;++i) offset[i+1]=offset[i]+tensor_bytes(&ops[i]);
     if (trace.size()!=offset[OP_COUNT] || mask.size()!=IMG_H*IMG_W ||
         weight.size()!=WEIGHT_BYTES) return 1;
+    if (rgb && !check_stem(rgb,weight,trace,offset)) return 1;
+#ifdef MOBILENET_STEM_COSIM
+    return rgb ? 0 : 1;
+#endif
     unsigned count=0;
 #ifdef MOBILENET_FUSE_LUT
     unsigned fused_count=0;

@@ -1,43 +1,53 @@
+attempting to launch hw_server
 
-initializing
-  0%    0MB   0.0MB/s  ??:?? ETA
- 20%    0MB   1.5MB/s  ??:?? ETA
- 36%    1MB   1.3MB/s  ??:?? ETA
- 51%    1MB   1.2MB/s  ??:?? ETA
- 68%    2MB   1.2MB/s  ??:?? ETA
- 84%    3MB   1.2MB/s  ??:?? ETA
-100%    3MB   1.2MB/s  00:03    
+****** Xilinx hw_server v2018.3
+  **** Build date : Dec  7 2018-00:40:27
+    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
 
-  0%    0MB   0.0MB/s  ??:?? ETA
- 31%    0MB   0.3MB/s  ??:?? ETA
- 71%    0MB   0.4MB/s  ??:?? ETA
-100%    0MB   0.4MB/s  00:01    
-Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/weights.bin
+INFO: hw_server application started
+INFO: Use Ctrl-C to exit hw_server application
 
-  0%    0MB   0.0MB/s  ??:?? ETA
- 35%    0MB   0.3MB/s  ??:?? ETA
- 74%    0MB   0.4MB/s  ??:?? ETA
-100%    0MB   0.4MB/s  00:01    
-Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/results/arena_handoff_20261130_213154_192/smoke_20261130_213726_483/single_rgb.bin
 
-Downloading Program -- <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/mobilenet.elf
-	section, .text: 0x00100000 - 0x00107ebb
-	section, .init: 0x00107ebc - 0x00107ed3
-	section, .fini: 0x00107ed4 - 0x00107eeb
-	section, .rodata: 0x00107eec - 0x0010aa23
-	section, .data: 0x0010aa28 - 0x0010b2ef
-	section, .eh_frame: 0x0010b2f0 - 0x0010b2f3
+
+****** Xilinx hw_server v2018.3
+
+  **** Build date : Dec  7 2018-00:40:27
+
+    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
+
+
+
+INFO: hw_server application started
+
+INFO: Use Ctrl-C to exit hw_server application
+
+
+
+
+INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
+
+
+
+initializing  0%    0MB   0.0MB/s  ??:?? ETA 19%    0MB   1.4MB/s  ??:?? ETA 36%    1MB   1.3MB/s  ??:?? ETA 52%    2MB   1.3MB/s  ??:?? ETA 68%    2MB   1.2MB/s  ??:?? ETA 84%    3MB   1.2MB/s  ??:?? ETA100%    3MB   1.2MB/s  00:03
+  0%    0MB   0.0MB/s  ??:?? ETA 28%    0MB   0.3MB/s  ??:?? ETA 63%    0MB   0.4MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:01
+Successfully downloaded weights.bin
+  0%    0MB   0.0MB/s  ??:?? ETA 38%    0MB   0.4MB/s  ??:?? ETA 77%    0MB   0.4MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:01
+Successfully downloaded single_rgb.bin
+Downloading Program -- mobilenet.elf
+	section, .text: 0x00100000 - 0x00108143
+	section, .init: 0x00108144 - 0x0010815b
+	section, .fini: 0x0010815c - 0x00108173
+	section, .rodata: 0x00108174 - 0x0010ac4b
+	section, .data: 0x0010ac50 - 0x0010b517
+	section, .eh_frame: 0x0010b518 - 0x0010b51b
 	section, .mmu_tbl: 0x0010c000 - 0x0010ffff
 	section, .ARM.exidx: 0x00110000 - 0x00110007
 	section, .init_array: 0x00110008 - 0x0011000b
 	section, .fini_array: 0x0011000c - 0x0011000f
-	section, .bss: 0x00110040 - 0x004732ff
-	section, .heap: 0x00473300 - 0x004752ff
-	section, .stack: 0x00475300 - 0x00478aff
-
-  0%    0MB   0.0MB/s  ??:?? ETA
-100%    0MB   0.4MB/s  00:00    
-
+	section, .bss: 0x00110040 - 0x0047343f
+	section, .heap: 0x00473440 - 0x0047543f
+	section, .stack: 0x00475440 - 0x00478c3f
+  0%    0MB   0.0MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:00
 Setting PC to Program Start Address 0x00100000
-Successfully downloaded <original-workspace>/FPGA/segmentation/code/MobileNetV3/opt14/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_a3dense_packed/firmware/opt14_arena_handoff/mobilenet.elf
+Successfully downloaded mobilenet.elf
 JTAG_STARTED

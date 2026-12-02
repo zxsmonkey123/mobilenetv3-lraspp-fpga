@@ -15,23 +15,9 @@ typedef ap_uint<64> word;
 
 static unsigned char add_code(ap_int<9> a,ap_int<9> b,ap_int<30> ma,ap_int<30> mb,unsigned zo) {
 #pragma HLS INLINE
-#ifdef SPATIAL_SPLIT_DSP
-    const ap_int<39> pa=a*ma;
-    const ap_int<25> low_coefficient=(ap_uint<24>)mb.range(23,0);
-    const ap_int<6> high_coefficient=mb.range(29,24);
-    const ap_int<34> low=b*low_coefficient;
-    const ap_int<15> high=b*high_coefficient;
-#pragma HLS RESOURCE variable=pa core=Mul_LUT
-#pragma HLS RESOURCE variable=low core=MulnS latency=3
-#pragma HLS RESOURCE variable=high core=Mul_LUT
-    const ap_int<39> pb=((ap_int<39>)high<<24)+low;
-#else
     const ap_int<39> pa=a*ma,pb=b*mb;
-#ifndef SPATIAL_MIXED_DSP
 #pragma HLS RESOURCE variable=pa core=Mul_LUT
 #pragma HLS RESOURCE variable=pb core=Mul_LUT
-#endif
-#endif
     const ap_int<40> total=(ap_int<40>)pa+pb;
     const ap_uint<29> rem=total.range(28,0);
     const int floor=(int)(total>>29);

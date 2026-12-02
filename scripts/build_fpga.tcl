@@ -1,7 +1,7 @@
 set root [file dirname [file dirname [file normalize [info script]]]]
 if {$argc != 1 || [lindex $argv 0] ni {75 100 118 125 133 150}} {error "Expected <75|100|118|125|133|150> MHz"}
 set mhz [lindex $argv 0]
-source [file join $root scripts fastscnn_variant.tcl]
+source [file join $root scripts fpga_variant.tcl]
 set has_post 1
 set build [file join $root fpga build $build_name]
 if {[file exists [file join $build vivado system.xpr]]} {error "Existing build: $build"}

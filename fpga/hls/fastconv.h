@@ -1,5 +1,5 @@
-#ifndef FASTSCNN_FASTCONV_H
-#define FASTSCNN_FASTCONV_H
+#ifndef MOBILENET_FASTCONV_H
+#define MOBILENET_FASTCONV_H
 #include <stdint.h>
 #include <ap_int.h>
 typedef ap_uint<64> word64;

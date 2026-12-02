@@ -2,8 +2,8 @@ Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
 ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2018.3 (win64) Build 2405991 Thu Dec  6 23:38:27 MST 2018
 | Date         : Tue Dec  1 20:51:29 2026
-| Host         : EdgarJam running 64-bit major release  (build 9200)
-| Command      : report_utilization -file C:/Users/20815/Desktop/FPGA/segmentation/code/MobileNetV3/opt16/fpga/build/ax7021b_post_fusedrom_125_cold_gate32_opt16/final_utilization.rpt
+| Host         : [redacted] running 64-bit major release  (build 9200)
+| Command      : report_utilization -file final_utilization.rpt
 | Design       : system_wrapper
 | Device       : 7z020clg484-2
 | Design State : Routed
@@ -240,5 +240,3 @@ Table of Contents
 | system_auto_pc_1       |    1 |
 | system_auto_pc_0       |    1 |
 +------------------------+------+
-
-

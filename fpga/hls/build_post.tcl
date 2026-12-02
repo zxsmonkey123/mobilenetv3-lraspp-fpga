@@ -3,7 +3,7 @@ set root [file normalize [file join $here ../..]]
 file mkdir [file join $root fpga build]
 cd [file join $root fpga build]
 set mhz 150
-source [file join $root scripts fastscnn_variant.tcl]
+source [file join $root scripts fpga_variant.tcl]
 open_project -reset $mask_hls
 set_top maskpost
 add_files [file join $here maskpost.cpp]

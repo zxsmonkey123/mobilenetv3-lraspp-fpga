@@ -1,17 +1,17 @@
 # 复现板测
 
-发布包内的 bitstream、ELF、PS7 初始化和权重来自 opt16 通过实板回归的同一组合。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+发布包内的 bitstream、ELF、PS7 初始化和权重来自 v1.1 通过实板回归的同一组合。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 `README.md` 中的命令。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
-本地整理版还在 `local_data/` 保存了原来固定顺序的 BDD100K 测试输入与参考，仅供本地复跑。使用原实测输入可复跑首图、两种批测与性能长测。
+使用 BDD100K 输入和对应的定点参考时，将 `--baseline` 和 `--reference` 分别指向按模型文档生成的目录。两者须使用相同的帧顺序。
 
 ~~~powershell
 $python = 'python'
 $port = 'COM5'
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
-    & $python tools/run_board.py --port $port --mode $mode --baseline local_data/baseline --reference local_data/reference --out "runs/$($mode)_$stamp"
+    & $python tools/run_board.py --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
     if ($LASTEXITCODE) { throw "Board test failed: $mode" }
 }
 ~~~
@@ -20,7 +20,7 @@ foreach ($mode in 'smoke','batch','long') {
 
 外部用户按 BDD100K 的获取方式准备数据，并按模型文档重新生成同规格参考。单图合成验证可直接使用 Release。
 
-`evidence/` 保存历史报告和验收输出。`runs/` 保存新运行结果。`local_data/` 和 `release/` 均在 Git 忽略范围内。
+`evidence/` 保存 v1.1 的报告和验收输出。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
 
 ## GitHub 发布
 

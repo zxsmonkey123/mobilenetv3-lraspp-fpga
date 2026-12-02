@@ -1,53 +1,0 @@
-attempting to launch hw_server
-
-****** Xilinx hw_server v2018.3
-  **** Build date : Dec  7 2018-00:40:27
-    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
-
-INFO: hw_server application started
-INFO: Use Ctrl-C to exit hw_server application
-
-
-
-****** Xilinx hw_server v2018.3
-
-  **** Build date : Dec  7 2018-00:40:27
-
-    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
-
-
-
-INFO: hw_server application started
-
-INFO: Use Ctrl-C to exit hw_server application
-
-
-
-
-INFO: To connect to this hw_server instance use url: TCP:127.0.0.1:3121
-
-
-
-initializing  0%    0MB   0.0MB/s  ??:?? ETA 20%    0MB   1.5MB/s  ??:?? ETA 36%    1MB   1.3MB/s  ??:?? ETA 53%    2MB   1.3MB/s  ??:?? ETA 68%    2MB   1.2MB/s  ??:?? ETA 83%    3MB   1.2MB/s  ??:?? ETA100%    3MB   1.2MB/s  00:03    
-  0%    0MB   0.0MB/s  ??:?? ETA 28%    0MB   0.3MB/s  ??:?? ETA 68%    0MB   0.3MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:01    
-Successfully downloaded C:/Users/20815/Desktop/MobileNetV3+LR-ASPP/release/mobilenetv3-ax7021b-v1.1.0/model/weights.bin
-  0%    0MB   0.0MB/s  ??:?? ETA 35%    0MB   0.3MB/s  ??:?? ETA 80%    0MB   0.4MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:01    
-Successfully downloaded C:/Users/20815/Desktop/MobileNetV3+LR-ASPP/runs/package_board_20261201_133312_402/smoke/single_rgb.bin
-Downloading Program -- C:/Users/20815/Desktop/MobileNetV3+LR-ASPP/release/mobilenetv3-ax7021b-v1.1.0/mobilenet.elf
-	section, .text: 0x00100000 - 0x001080f3
-	section, .init: 0x001080f4 - 0x0010810b
-	section, .fini: 0x0010810c - 0x00108123
-	section, .rodata: 0x00108124 - 0x0010ac73
-	section, .data: 0x0010ac78 - 0x0010b53f
-	section, .eh_frame: 0x0010b540 - 0x0010b543
-	section, .mmu_tbl: 0x0010c000 - 0x0010ffff
-	section, .ARM.exidx: 0x00110000 - 0x00110007
-	section, .init_array: 0x00110008 - 0x0011000b
-	section, .fini_array: 0x0011000c - 0x0011000f
-	section, .bss: 0x00110040 - 0x0047333f
-	section, .heap: 0x00473340 - 0x0047533f
-	section, .stack: 0x00475340 - 0x00478b3f
-  0%    0MB   0.0MB/s  ??:?? ETA100%    0MB   0.4MB/s  00:00    
-Setting PC to Program Start Address 0x00100000
-Successfully downloaded C:/Users/20815/Desktop/MobileNetV3+LR-ASPP/release/mobilenetv3-ax7021b-v1.1.0/mobilenet.elf
-JTAG_STARTED

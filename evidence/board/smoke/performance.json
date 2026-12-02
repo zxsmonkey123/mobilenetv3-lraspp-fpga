@@ -1,12 +1,23 @@
 {
+  "line_fused": true,
+  "line_fused_requested": true,
+  "last_frame_layer_counters": [
+    {
+      "op": 10,
+      "elapsed_us": 1699,
+      "pl_cycles": 212455,
+      "read_beats": 23553,
+      "write_beats": 25920
+    }
+  ],
   "mode": "smoke",
   "variant": "post_fusedrom",
-  "firmware": "opt14_arena_handoff",
+  "firmware": "v1.1",
   "fclk_mhz": 124.999999,
   "weights_sha256": "39c9da2f2f4b5ec555c7a6915d6ed3d72a8abcbcfd0ed3f670e2bcbf90b4e429",
   "rgb_sha256": "a1c96ee43b707888754f98c6f7f8f380036d4e5b42de660f96bd4a683cf91c03",
-  "system_bit_sha256": "244f0c669d9d587bee34869e57874891cbd6fdabf369c2511551cd4dea046967",
-  "firmware_sha256": "58346de14d7879b2f8254dca679090e2b88585b0f3d47935b2ee12c9cf84627a",
+  "system_bit_sha256": "870baada86aea291ddc03b2297370a13c100a6087495450df16424fa4f188bc4",
+  "firmware_sha256": "3eb9397295950765bd3065ee82a17d4581042579b93193462573d9e7b1316503",
   "timer_start": "resized RGB ready in board DDR",
   "timer_stop": "mask ready in board DDR",
   "timer_excludes": [
@@ -21,10 +32,10 @@
   "byte_exact_frames": 1,
   "timing_ms": {
     "end_to_end": {
-      "mean_ms": 41.289,
-      "p50_ms": 41.289,
-      "p95_ms": 41.289,
-      "max_ms": 41.289
+      "mean_ms": 40.437,
+      "p50_ms": 40.437,
+      "p95_ms": 40.437,
+      "max_ms": 40.437
     },
     "dma": {
       "mean_ms": 0.0,
@@ -39,16 +50,16 @@
       "max_ms": 0.0
     },
     "conv_axi_ddr": {
-      "mean_ms": 32.946,
-      "p50_ms": 32.946,
-      "p95_ms": 32.946,
-      "max_ms": 32.946
+      "mean_ms": 32.094,
+      "p50_ms": 32.094,
+      "p95_ms": 32.094,
+      "max_ms": 32.094
     },
     "conv_cache": {
-      "mean_ms": 0.028,
-      "p50_ms": 0.028,
-      "p95_ms": 0.028,
-      "max_ms": 0.028
+      "mean_ms": 0.029,
+      "p50_ms": 0.029,
+      "p95_ms": 0.029,
+      "max_ms": 0.029
     },
     "activation_lut": {
       "mean_ms": 0.0,
@@ -57,16 +68,16 @@
       "max_ms": 0.0
     },
     "global_pool": {
-      "mean_ms": 0.468,
-      "p50_ms": 0.468,
-      "p95_ms": 0.468,
-      "max_ms": 0.468
+      "mean_ms": 0.467,
+      "p50_ms": 0.467,
+      "p95_ms": 0.467,
+      "max_ms": 0.467
     },
     "channel_gate": {
-      "mean_ms": 3.797,
-      "p50_ms": 3.797,
-      "p95_ms": 3.797,
-      "max_ms": 3.797
+      "mean_ms": 3.798,
+      "p50_ms": 3.798,
+      "p95_ms": 3.798,
+      "max_ms": 3.798
     },
     "internal_resize": {
       "mean_ms": 0.689,
@@ -75,57 +86,29 @@
       "max_ms": 0.689
     },
     "residual_and_fusion": {
-      "mean_ms": 0.973,
-      "p50_ms": 0.973,
-      "p95_ms": 0.973,
-      "max_ms": 0.973
+      "mean_ms": 0.975,
+      "p50_ms": 0.975,
+      "p95_ms": 0.975,
+      "max_ms": 0.975
     },
     "postprocess_and_output": {
-      "mean_ms": 2.085,
-      "p50_ms": 2.085,
-      "p95_ms": 2.085,
-      "max_ms": 2.085
+      "mean_ms": 2.084,
+      "p50_ms": 2.084,
+      "p95_ms": 2.084,
+      "max_ms": 2.084
     }
   },
-  "fps_from_frame_mean": 24.219525781685192,
+  "fps_from_frame_mean": 24.729826643915228,
   "byte_exact_operations": 113,
   "trace_bytes": 13265672,
   "trace_sha256": "da2c642de19a96e165f90556b8449c492d3e272999802d0ea2dc2db4cd743b0d",
   "conv_split_ms": {
-    "pointwise": 16.555,
-    "regular_spatial": 4.696,
-    "depthwise": 11.694
-  },
-  "pool_writer": {
-    "op": 72,
-    "elapsed_us": 1273,
-    "write_wait_cycles": 0
+    "pointwise": 17.175,
+    "regular_spatial": 4.708,
+    "depthwise": 10.21
   },
   "pool_fused": {
     "count": 10,
     "ddr_read_bytes_avoided": 1618560
-  },
-  "dilated_dw": [
-    {
-      "op": 72,
-      "name": "backbone_9_block_1_0",
-      "elapsed_ms": 1.273,
-      "axi_read_beats": 27396,
-      "axi_read_bytes": 219168
-    },
-    {
-      "op": 82,
-      "name": "backbone_10_block_1_0",
-      "elapsed_ms": 1.273,
-      "axi_read_beats": 27396,
-      "axi_read_bytes": 219168
-    },
-    {
-      "op": 93,
-      "name": "backbone_11_block_1_0",
-      "elapsed_ms": 1.273,
-      "axi_read_beats": 27396,
-      "axi_read_bytes": 219168
-    }
-  ]
+  }
 }

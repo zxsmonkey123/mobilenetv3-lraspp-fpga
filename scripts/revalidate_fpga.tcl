@@ -1,7 +1,7 @@
 set root [file dirname [file dirname [file normalize [info script]]]]
 if {$argc ni {1 2} || [lindex $argv 0] ni {75 100 112 118 125 133 148 150}} {error "Expected target PL MHz and optional build directory"}
 set mhz [lindex $argv 0]
-source [file join $root scripts fastscnn_variant.tcl]
+source [file join $root scripts fpga_variant.tcl]
 set build [file join $root fpga build $build_name]
 if {$argc == 2} {set build [file normalize [lindex $argv 1]]}
 set standalone [file exists [file join $build system.dcp]]

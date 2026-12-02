@@ -1,5 +1,5 @@
-#ifndef FASTSCNN_FIXED_H
-#define FASTSCNN_FIXED_H
+#ifndef MOBILENET_FIXED_H
+#define MOBILENET_FIXED_H
 #include <stdint.h>
 
 static inline int32_t round_shift_even(int64_t value, unsigned shift) {

@@ -1,2 +1,0 @@
-hls_spatial64 1 ROM initialization data files matched.
-hls_fusedrom_dense_packed_rtap 4 ROM initialization data files matched.
