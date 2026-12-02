@@ -1,6 +1,6 @@
 # 从源码重建
 
-推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。v1.4 重训 INT8 模型沿用 v1.3/v1.4 硬件基线。[硬件签核](../evidence/hardware/timing/signoff_pass.txt)HLS 重建继续使用 v1.3 冻结测试向量，先将 v1.3 交付包也解压到 `release/`。上板验证可直接使用 v1.4 包。
+推荐 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。先把发布包解压到仓库的 `release/` 下。v1.3 的激活表由固件和 PL 从 DDR 加载，HLS 构建沿用固定输入 RGB ROM。v1.4 重训 INT8 模型沿用 v1.3/v1.4 硬件基线。HLS 重建继续使用 v1.3 冻结测试向量，先将 v1.3 交付包也解压到 `release/`。上板验证使用 v1.5 包。v1.5 的独立复签详见[复签记录](../evidence/v1.5/signoff_pass.txt)。[硬件签核](../evidence/hardware/timing/signoff_pass.txt)
 
 ~~~powershell
 # 在 PowerShell 中从仓库根目录执行
@@ -8,7 +8,7 @@
 & ./scripts/build_release_fpga.ps1 -VivadoRoot 'D:/Xilinx/Vivado/2018.3'
 ~~~
 
-HLS 重建四个 IP。卷积 IP 还会使用已保留的脚本重定时乘法器、加入 AXI 计数和池化 tap，再打包。整板构建目标为 `xc7z020clg484-2`、125 MHz，并执行独立复签。新布线的时序和生成文件须单独验证。Vivado 输出写入 `fpga/build/`，发布包保存已有实板验收记录的 bitstream。
+HLS 重建四个 IP。卷积 IP 还会使用已保留的脚本重定时乘法器、加入 AXI 计数和池化 tap，再打包。整板构建目标为 `xc7z020clg484-2`、125 MHz，并执行独立复签。新布线的时序和生成文件须单独验证。Vivado 输出写入 `fpga/build/`，发布包保存已有实板验收记录的 bitstream。空间算子复位接线更新后，需重新生成 bitstream 并完成新一轮 125 MHz 签核与板测。
 
 使用 SDK 2018.3 从 Vivado 生成的 system.hdf 建立 standalone Cortex-A9（ps7_cortexa9_0）BSP。将包含 include/xparameters.h 和 lib/libxil.a 的目录传给脚本。
 
@@ -24,7 +24,7 @@ HLS 重建四个 IP。卷积 IP 还会使用已保留的脚本重定时乘法器
 
 ### 复用板上已装载的 bitstream 和 ELF
 
-完成一次 v1.4 smoke 后，保持板卡供电，使用与上一次相同的首图 RGB、相同 bitstream 和 ELF 的新模型包，运行：
+完成一次 v1.5 smoke 后，保持板卡供电，使用与上一次相同的首图 RGB、相同 bitstream 和 ELF 的新模型包，运行：
 
 ~~~powershell
 python tools/run_board.py --package <新模型包> --baseline <原输入目录> --reference <新模型参考目录> --mode smoke --reload-model --port COM5 --out runs/reload

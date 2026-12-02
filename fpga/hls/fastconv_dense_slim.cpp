@@ -253,7 +253,9 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                                                   qshift[pending_ob+(downstream ? 9 : 0)][lane],
                                                   downstream ? (clip>>16)&255U : zp_out,
                                                   downstream ? (clip>>8)&255U : clip&255U);
+#ifdef MOBILENET_FUSE_LUT
                         if (dw_writer && lut_offset) code=lookup[lane][code];
+#endif
                         packed.range(8*lane+7,8*lane)=code;
                     }
                     if (dw_writer_row) {
@@ -433,11 +435,13 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
           for (unsigned pos=0;pos<output_row_size;++pos) {
 #pragma HLS PIPELINE II=1
             word64 packed=output_row[pos];
+#ifdef MOBILENET_FUSE_LUT
             for (unsigned lane=0;lane<8;++lane) {
 #pragma HLS UNROLL
                 const ap_uint<8> code=packed.range(8*lane+7,8*lane);
                 packed.range(8*lane+7,8*lane)=lookup[lane][code];
             }
+#endif
             line_rows[pw_bank][pos]=packed;
           }
           if (debug) {
@@ -617,6 +621,9 @@ void fastconv(const word64 *input, const word64 *weights, const word64 *quant, w
     // Keep the AXI-Lite input immutable until after all interface directives.
     const unsigned line_flags=dilation & 0x38000U;
     const bool stem_line=(line_flags & 0x20000U)!=0;
+#ifndef MOBILENET_FUSE_LUT
+    if (stem_line) return;
+#endif
     // The upper padding bits carry the signed mirror displacement in bytes.
     const int stem_mirror_words=stem_line ? (int)(padding & ~7U)/8 : 0;
     const unsigned geometry_padding=stem_line ? padding & 7U : padding;

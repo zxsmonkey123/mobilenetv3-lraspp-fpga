@@ -1,4 +1,10 @@
-# v1.4 验收数据
+# v1.5 验收数据
+
+v1.5 更新空间算子复位接线、ARM 算子派发及缓存交接，并保留 v1.4 重训模型。125 MHz 独立复签 WNS +0.126 ns、WHS +0.027 ns、关键 DRC 0、DSP 207/220。发布宏下的 fastconv 源码与已验收卷积 IP 等价。新一轮 fastconv C 仿真长时间未退出，整板重建沿用该 IP。 [复签记录](../evidence/v1.5/signoff_pass.txt) · [IP 等价核对](../evidence/v1.5/ip_equivalence.log)
+
+首图 113/113 节点与固定 100 张 logits 和掩膜逐字节一致。两组融合均开启。异步长测 60.014713 秒完成 1,600 帧，持续 26.660 FPS，零丢帧、零乱序，末帧 DDR 回读一致。出帧间隔 P50/P95 为 37.508/37.516 ms，单帧延迟 P50/P95 为 44.611/44.618 ms。 [首图](../evidence/v1.5/smoke/performance.json) · [批测](../evidence/v1.5/batch/performance.json) · [长测](../evidence/v1.5/long/performance.json)
+
+## v1.4 验收数据
 
 v1.4 发布重训后的 INT8 模型，沿用 v1.3 的 bitstream、ELF 和 125 MHz 时序签核。新权重采用 66K 半监督训练的第 25 轮检查点，经 128 张训练图校准后导出。
 

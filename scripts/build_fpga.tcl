@@ -97,10 +97,10 @@ create_bd_cell -type ip -vlnv local.fpga:user:spatialops:1.0 spatialops_0
 connect_bd_intf_net [get_bd_intf_pins gp_axi/M04_AXI] [get_bd_intf_pins spatialops_0/s_axi_control]
 connect_bd_intf_net [get_bd_intf_pins spatialops_0/m_axi_gmem] [get_bd_intf_pins post_hp/S02_AXI]
 foreach pin {gp_axi/M04_ACLK post_hp/S02_ACLK spatialops_0/ap_clk} {
-    connect_bd_net [get_bd_pins ps7/FCLK_CLK0] [get_bd_pins $pin]
+    connect_bd_net $clk [get_bd_pins $pin]
 }
 foreach pin {gp_axi/M04_ARESETN post_hp/S02_ARESETN spatialops_0/ap_rst_n} {
-    connect_bd_net [get_bd_pins ps7/FCLK_RESET0_N] [get_bd_pins $pin]
+    connect_bd_net $reset [get_bd_pins $pin]
 }
 assign_bd_address
 validate_bd_design

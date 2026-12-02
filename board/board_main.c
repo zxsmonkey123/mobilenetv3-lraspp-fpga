@@ -34,6 +34,7 @@
 static XAxiDma dma;
 static uint8_t staging[IMG_BYTES] __attribute__((aligned(64)));
 static unsigned trace_bytes;
+static int trace_overflow;
 static uint32_t crc_table[256];
 static XTime layer_time,cache_time,conv_kind_ticks[3];
 static const Op *ops;
@@ -130,7 +131,7 @@ static const Op *pool_input(const Op *output, unsigned lut_offset) {
     static const unsigned producers[]={3,19,29,40,51,61,72,82,93,102};
     for (unsigned i=0;i<sizeof(producers)/sizeof(producers[0]);++i) {
         const unsigned op=producers[i];
-        if (output->data==ops[op].data && (lut_offset!=0)==(op!=3))
+        if (output==&ops[op] && (lut_offset!=0)==(op!=3))
             return output+(lut_offset!=0);
     }
     return NULL;
@@ -177,7 +178,7 @@ static void prepare_stem_weights(void) {
 
 static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
                      const uint8_t *weights,const uint8_t *quant,unsigned lut_offset) {
-    const int first=out->data==ops[10].data, second=out->data==ops[11].data;
+    const int first=out==&ops[10], second=out==&ops[11];
     const int fused=first && line_fused;
     const int stem_act=out==&ops[1] && lut_offset;
     const int stem_dw=out==&ops[3];
@@ -211,7 +212,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     if (fused) dilation|=0x8000U | (line_debug ? 0x10000U : 0);
     if (fused_stem) dilation|=0x28000U | (line_debug ? 0x10000U : 0);
 #ifdef MOBILENET_PROFILE_POOL_WRITER
-    const int sample_pool_writer=config[1]==0 && out->data==ops[72].data && lut_offset;
+    const int sample_pool_writer=config[1]==0 && out==&ops[72] && lut_offset;
     const unsigned writer_start=sample_pool_writer ? Xil_In32(base+0xd8) : 0;
 #endif
 #ifdef MOBILENET_POOL_ONE
@@ -312,7 +313,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #ifdef MOBILENET_PROFILE_DW
     if (dw_collect && out->depthwise) {
         unsigned op=0;
-        while (op<op_count && (ops[op].kind!=CONV || ops[op].data!=out->data)) ++op;
+        while (op<op_count && out!=&ops[op]) ++op;
         if (op==op_count) return 4;
         if (profile_dw) {
             dw_profile[dw_count].op=op;
@@ -419,6 +420,12 @@ static int dma_copy(const uint8_t *src,uint8_t *dst,unsigned bytes) {
     return 0;
 }
 static void capture(unsigned op, const uint8_t *data, unsigned bytes) {
+    if (trace_overflow) return;
+    if (bytes>STRESS-TRACE-trace_bytes) {
+        trace_overflow=1;
+        xil_printf("FAIL,trace_capacity,%d\r\n",op);
+        return;
+    }
     uint8_t *dest=(uint8_t *)(TRACE+trace_bytes);
     memcpy(dest,data,bytes);
     trace_bytes+=bytes;
@@ -452,6 +459,7 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     computing_start=job->start;
     line_debug=trace!=NULL;
     int err=inference(ops,op_count,rgb,(const uint8_t *)WEIGHTS,fpga_conv,trace,job->logits,job->padded);
+    if (trace_overflow) return 1;
     if (err) {xil_printf("FAIL,operator,%d,%d\r\n",input,err);return 1;}
     for (unsigned i=0;i<KIND_COUNT;++i) job->stages[i]=us(stage_ticks[i]);
     job->conv_us=us(layer_time);
@@ -578,7 +586,7 @@ int main(void) {
             out->h>320 || out->w>576 || out->c>288 || out->zero>255 || out->shift>63 ||
             out->offset>header->arena_bytes || tensor_bytes(out)>header->arena_bytes-out->offset ||
             out->data>=header->weight_bytes || out->quant>=header->weight_bytes ||
-            (out->kind!=INPUT && out->a<0) || (out->kind==ADD && out->b<0)) {
+            (out->kind!=INPUT && out->a<0) || (out->kind==ADD && (out->b<0 || out->shift!=29))) {
             xil_printf("FAIL,program_op,%d\r\n",i);return 1;
         }
         if (out->kind==RESIZE) {
@@ -627,6 +635,7 @@ int main(void) {
     xil_printf("STEM_MODE,%d\r\n",stem_fused);
     prepare_stem_weights();
     inference_publish_arena();
+    Xil_DCacheFlushRange((INTPTR)padded_output, sizeof(padded_output));
     XAxiDma_Config *hw=XAxiDma_LookupConfig(XPAR_AXIDMA_0_DEVICE_ID);
     if (!hw || XAxiDma_CfgInitialize(&dma,hw) || XAxiDma_HasSg(&dma)) {
         xil_printf("FAIL,dma_init\r\n");return 1;

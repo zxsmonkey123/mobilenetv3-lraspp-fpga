@@ -2,7 +2,6 @@
 import argparse
 from program_binary import encode_program
 import errno
-import msvcrt
 import hashlib
 import json
 import os
@@ -18,7 +17,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.4"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.5"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -386,6 +385,8 @@ if __name__ == "__main__":
     if "--verify-package" in sys.argv:
         main()
         raise SystemExit(0)
+    import msvcrt
+
     lock_path = Path(os.environ.get("MOBILENET_BOARD_LOCK", ROOT / "evidence" / "board.lock"))
     with lock_path.open("a+b") as lock:
         lock.seek(0)

@@ -43,7 +43,6 @@ static inline unsigned tensor_bytes(const Op *op) { return op->h * op->w * pad8(
 
 int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits,
               uint8_t *padded_output);
-void labels_from_logits(const uint8_t *logits, uint8_t *mask);
 int cpu_conv(const Op *in, const Op *out, const uint8_t *src, uint8_t *dst,
              const uint8_t *weights, const uint8_t *quant, unsigned lut_offset);
 

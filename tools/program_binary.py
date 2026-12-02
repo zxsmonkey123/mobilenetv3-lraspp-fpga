@@ -14,6 +14,8 @@ MAGIC = 0x3731504D
 def encode_program(graph):
     ops = bytearray()
     for node in graph["ops"]:
+        if node["kind"] == "ADD" and node.get("shift") != 29:
+            raise ValueError(f"ADD op {node.get('id', len(ops) // OP.size)} requires shift == 29")
         a,b = (node["inputs"] + [-1,-1])[:2]
         ops.extend(OP.pack(KINDS.index(node["kind"]), a,b,*node["shape"],node["zero"],node["arena"],
             *(node.get(k,0) for k in ("data","quant","mult","mult_b","shift","kernel","stride","padding","dilation")),

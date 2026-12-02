@@ -23,28 +23,6 @@ void inference_publish_arena(void) {
     handoff_cache(arena,sizeof(arena),1);
 }
 
-typedef struct {
-    unsigned lo, hi, fraction;
-} Coord;
-
-static Coord coordinate(unsigned index, unsigned source, unsigned factor) {
-    unsigned numerator = 2*index+1 > factor ? 2*index+1-factor : 0;
-    unsigned lo = numerator/(2*factor);
-    Coord coord = {lo, lo+1 < source ? lo+1 : lo, numerator%(2*factor)};
-    return coord;
-}
-
-static unsigned interpolate(const uint8_t *src, unsigned w, unsigned c, Coord y, Coord x,
-                            unsigned channel, unsigned total) {
-    unsigned a = src[(y.lo*w+x.lo)*c+channel];
-    unsigned b = src[(y.lo*w+x.hi)*c+channel];
-    unsigned d = src[(y.hi*w+x.lo)*c+channel];
-    unsigned e = src[(y.hi*w+x.hi)*c+channel];
-    unsigned top = a*(total-x.fraction)+b*x.fraction;
-    unsigned bottom = d*(total-x.fraction)+e*x.fraction;
-    return top*(total-y.fraction)+bottom*y.fraction;
-}
-
 int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits,
               uint8_t *padded_output) {
     memset(stage_ticks,0,sizeof(stage_ticks));
@@ -147,22 +125,4 @@ int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t 
     for (unsigned p=0; p<LOGIT_H*LOGIT_W; ++p)
         memcpy(logits+p*LOGIT_C,padded+p*pad8(LOGIT_C),LOGIT_C);
     return 0;
-}
-
-void labels_from_logits(const uint8_t *logits, uint8_t *mask) {
-    for (unsigned y=0; y<IMG_H; ++y) {
-        const Coord cy = coordinate(y,LOGIT_H,8);
-        for (unsigned x=0; x<IMG_W; ++x) {
-            const Coord cx = coordinate(x,LOGIT_W,8);
-            unsigned best = 0, label = 0;
-            for (unsigned c=0; c<LOGIT_C; ++c) {
-                unsigned score = interpolate(logits,LOGIT_W,LOGIT_C,cy,cx,c,16);
-                if (score > best) {
-                    best = score;
-                    label = c;
-                }
-            }
-            *mask++ = (uint8_t)label;
-        }
-    }
 }

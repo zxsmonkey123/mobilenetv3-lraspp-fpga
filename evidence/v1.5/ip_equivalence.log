@@ -1,0 +1,17 @@
+fastconv_dense_slim.cpp match under release defines
+fastconv.h match under release defines
+channelgate.cpp match under release defines
+spatialops.cpp match under release defines
+maskpost.cpp match under release defines
+fixed.h match under release defines
+line_layout.h match under release defines
+rgb_lut.h match under release defines
+build_dense.tcl match under release defines
+build_gate32.tcl match under release defines
+build_post.tcl match under release defines
+build_spatial.tcl match under release defines
+fpga/rtl/pool_tap.v exact
+scripts/retime_point_mul.py exact
+scripts/install_pool_tap.py exact
+scripts/add_dw_read_counter.py exact
+scripts/add_layer_counters.py exact

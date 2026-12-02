@@ -103,7 +103,9 @@ def main():
 
     parser = argparse.ArgumentParser()
     parser.add_argument("--bundle", type=Path, required=True)
-    parser.add_argument("--checkpoints", type=Path, required=True)
+    checkpoints = parser.add_mutually_exclusive_group(required=True)
+    checkpoints.add_argument("--checkpoints", type=Path, help="Directory for the two historical checkpoints")
+    checkpoints.add_argument("--checkpoint", type=Path, help="Evaluate one checkpoint without the historical golden comparison")
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--device", default="cuda")
@@ -118,29 +120,32 @@ def main():
     save_json(args.out / "val.json", dict(count=len(pairs), sha256=VAL_SHA,
                                          ids=[pair[0].stem for pair in pairs]))
     models = {}
-    golden_report = {}
-    with np.load(args.bundle / "reference/fp32_golden.npz", allow_pickle=False) as golden:
-        rgb = golden["rgb_hwc_u8"]
-        x = image_tensor(Image.fromarray(rgb), SIZE)[None]
-        np.testing.assert_allclose(x.numpy(), golden["input_nchw_fp32"], atol=1e-7, rtol=0)
-        for name, file in (("original", "original_epoch70_best.pt"),
-                           ("weighted", "weighted_epoch3_best.pt")):
-            path = args.checkpoints / file
-            model = load(path)
-            logits = model(x)
-            expected = golden[f"{name}_logits_fp32"]
-            np.testing.assert_allclose(logits.numpy(), expected, atol=5e-4, rtol=1e-4)
-            actual_mask = mask(logits).numpy().reshape(SIZE)
-            expected_mask = golden[f"{name}_mask_u8"].reshape(SIZE)
-            unequal = int(np.count_nonzero(actual_mask != expected_mask))
-            if unequal > 1:
-                raise AssertionError(f"{name}: {unequal} unequal golden mask pixels")
-            golden_report[name] = dict(checkpoint_sha256=digest(path),
-                                       logits_max_abs=float(np.max(np.abs(logits.numpy()-expected))),
-                                       mask_unequal_pixels=unequal)
-            models[name] = model.to(args.device)
-            print(name, golden_report[name], flush=True)
-    save_json(args.out / "golden.json", golden_report)
+    if args.checkpoint is not None:
+        models["custom"] = load(args.checkpoint).to(args.device)
+    else:
+        golden_report = {}
+        with np.load(args.bundle / "reference/fp32_golden.npz", allow_pickle=False) as golden:
+            rgb = golden["rgb_hwc_u8"]
+            x = image_tensor(Image.fromarray(rgb), SIZE)[None]
+            np.testing.assert_allclose(x.numpy(), golden["input_nchw_fp32"], atol=1e-7, rtol=0)
+            for name, file in (("original", "original_epoch70_best.pt"),
+                               ("weighted", "weighted_epoch3_best.pt")):
+                path = args.checkpoints / file
+                model = load(path)
+                logits = model(x)
+                expected = golden[f"{name}_logits_fp32"]
+                np.testing.assert_allclose(logits.numpy(), expected, atol=5e-4, rtol=1e-4)
+                actual_mask = mask(logits).numpy().reshape(SIZE)
+                expected_mask = golden[f"{name}_mask_u8"].reshape(SIZE)
+                unequal = int(np.count_nonzero(actual_mask != expected_mask))
+                if unequal > 1:
+                    raise AssertionError(f"{name}: {unequal} unequal golden mask pixels")
+                golden_report[name] = dict(checkpoint_sha256=digest(path),
+                                           logits_max_abs=float(np.max(np.abs(logits.numpy()-expected))),
+                                           mask_unequal_pixels=unequal)
+                models[name] = model.to(args.device)
+                print(name, golden_report[name], flush=True)
+        save_json(args.out / "golden.json", golden_report)
 
     metrics = {name: Metrics() for name in models}
     for start in range(0, len(pairs), 8):
@@ -154,6 +159,8 @@ def main():
     report = dict(python=sys.version, torch=torch.__version__, torchvision=torchvision_version,
                   numpy=np.__version__, pillow=pillow_version, device=args.device,
                   val_sha256=VAL_SHA, metrics={name: metric.report() for name, metric in metrics.items()})
+    if args.checkpoint is not None:
+        report["checkpoint_sha256"] = digest(args.checkpoint)
     save_json(args.out / "fp32_metrics.json", report)
     print(json.dumps(report["metrics"], indent=2), flush=True)
 
