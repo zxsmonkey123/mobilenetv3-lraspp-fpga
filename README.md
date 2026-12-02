@@ -29,4 +29,3 @@ python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.2 --mode smok
 - [正式板测数据复跑与文件结构](docs/reproduce.md)
 - [HLS、Vivado 和固件构建](docs/build.md)
 - [模型输入、类别和权重说明](models/README.md)
-- [公开发布前的许可说明](LICENSE.md)

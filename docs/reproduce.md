@@ -24,4 +24,4 @@ foreach ($mode in 'smoke','batch','long') {
 
 ## GitHub 发布
 
-把源码、文档和 evidence 目录提交到 Git 仓库，在对应提交上打与交付包对应的版本标签。将 release 目录中的 ZIP 和同名 .zip.sha256 作为 GitHub Release 附件。发布说明链接本版本的 README 和验收记录。发布前确认 LICENSE.md 中列出的授权事项。
+把源码、文档和 evidence 目录提交到 Git 仓库，在对应提交上打与交付包对应的版本标签。将 release 目录中的 ZIP 和同名 .zip.sha256 作为 GitHub Release 附件。发布说明链接本版本的 README 和验收记录。发布前确认源码、板级 IP、模型权重和二进制产物的发布授权。
