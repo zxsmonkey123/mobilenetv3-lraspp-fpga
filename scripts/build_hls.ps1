@@ -1,7 +1,7 @@
 param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.1' }
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.3' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'

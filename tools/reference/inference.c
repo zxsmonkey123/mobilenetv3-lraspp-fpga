@@ -1,6 +1,5 @@
 #include "inference.h"
 #include "fixed.h"
-#include "program.h"
 
 #include <string.h>
 
@@ -16,7 +15,7 @@ static XTime ticks(void) {
 }
 #endif
 
-static uint8_t arena[ARENA_BYTES] __attribute__((aligned(64)));
+static uint8_t arena[MAX_ARENA_BYTES] __attribute__((aligned(64)));
 
 typedef struct {
     unsigned lo, hi, fraction;
@@ -144,11 +143,11 @@ static void gate(const Op *a, const Op *b, const Op *out, const uint8_t *src,
 #endif
 }
 
-int inference(const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits) {
+int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits) {
 #if defined(__arm__)
     memset(stage_ticks,0,sizeof(stage_ticks));
 #endif
-    for (unsigned i=0; i<OP_COUNT; ++i) {
+    for (unsigned i=0; i<op_count; ++i) {
         const Op *op = &ops[i];
         uint8_t *dst = arena+op->offset;
         const Op *a = op->a >= 0 ? &ops[op->a] : NULL;
@@ -195,14 +194,14 @@ int inference(const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace
 #endif
         if (trace) trace(i,dst,size);
     }
-    const uint8_t *padded = padded_logits();
+    const uint8_t *padded = padded_logits(ops,op_count);
     for (unsigned p=0; p<LOGIT_H*LOGIT_W; ++p)
         memcpy(logits+p*LOGIT_C,padded+p*pad8(LOGIT_C),LOGIT_C);
     return 0;
 }
 
-const uint8_t *padded_logits(void) {
-    return arena+ops[OP_COUNT-1].offset;
+const uint8_t *padded_logits(const Op *ops,unsigned op_count) {
+    return arena+ops[op_count-1].offset;
 }
 
 void labels_from_logits(const uint8_t *logits, uint8_t *mask) {

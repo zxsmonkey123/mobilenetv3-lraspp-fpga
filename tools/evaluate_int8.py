@@ -39,15 +39,16 @@ class Reference:
         dll = (out / ("reference_arm_opt.dll" if fast_arm else "reference.dll")).resolve()
         compile_reference(package.resolve(), dll, fast_arm)
         self.function = ctypes.CDLL(str(dll)).reference
-        self.function.argtypes = [ctypes.c_void_p]*5
+        self.function.argtypes = [ctypes.c_void_p]*6
         self.function.restype = ctypes.c_int
+        self.program = np.frombuffer((package/"program.bin").read_bytes(),np.uint8)
         self.weights = np.frombuffer((package/"weights.bin").read_bytes(),np.uint8)
 
     def run(self, rgb, trace=None):
         logits = np.empty((40,72,4),np.uint8)
         mask = np.empty(base.SIZE,np.uint8)
         status = self.function(rgb.ctypes.data,self.weights.ctypes.data,logits.ctypes.data,
-                               mask.ctypes.data,None if trace is None else trace.ctypes.data)
+                               mask.ctypes.data,None if trace is None else trace.ctypes.data,self.program.ctypes.data)
         if status:
             raise RuntimeError(f"Fixed reference failed at op {status}")
         return logits, mask

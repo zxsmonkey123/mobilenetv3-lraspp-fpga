@@ -1,31 +1,30 @@
 # MobileNetV3-Small + LR-ASPP on ALINX AX7021B
 
-面向 AX7021B（XC7Z020）的四类 BDD100K 语义分割部署工程。当前版本为 v1.2，沿用 v1.1 已签核的硬件与模型。PL 运行在 125 MHz，支持 DDR 动态激活 LUT 与 op 10→11 层间融合。
+面向 AX7021B（XC7Z020）的四类 BDD100K INT8 语义分割部署工程。v1.3 默认启用 op 2→3 与 op 10→11 融合，支持从 DDR 加载模型算子参数、权重和激活查找表。
 
-| 指标 | 结果 |
+| 指标 | v1.3 |
 |---|---:|
-| BDD100K val C 定点 INT8 mIoU，1,000 张 | 73.801% |
-| C 定点 INT8 行人 IoU | 27.283% |
-| 板端持续吞吐，60.032 s 完成 1,557 帧 | 25.936 FPS |
-| 出帧间隔 P95 | 38.557 ms |
-| 单帧延迟 P95 | 45.365 ms |
-| 首图节点校验 | 113/113 逐字节一致 |
+| PL 时钟 | 125 MHz |
+| 持续吞吐，60.017457 s 完成 1,600 帧 | **26.659 FPS** |
+| 出帧间隔 P95 | 37.518 ms |
+| 单帧延迟 P95 | 44.623 ms |
+| 合成首图节点校验 | 113/113 逐字节一致 |
 
-板端计时从已缩放 RGB 在 DDR 内就绪开始，到掩膜写回 DDR 为止。详情见 [v1.1 板测与验收口径](docs/benchmarks.md)。
+板端计时从已缩放 RGB 在 DDR 中就绪开始，到掩膜写回 DDR 为止。[验收数据与计时口径](docs/benchmarks.md)
 
 ## 快速上板
 
-需要 Windows、Python 3.11、Xilinx SDK 2018.3 的 XSCT、AX7021B、JTAG 和板端串口。在 **PowerShell** 中进入本目录。从 [v1.2 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.2) 下载交付 ZIP 和对应的 SHA-256 校验文件。将 ZIP 解压到 `release/mobilenetv3-ax7021b-v1.2/`。
+需要 Windows、Python 3.11、Xilinx SDK 2018.3 的 XSCT、AX7021B、JTAG 和板端串口。下载 ZIP 及其 SHA-256 校验文件，将 ZIP 解压到仓库的 `release/` 目录，得到 `release/mobilenetv3-ax7021b-v1.3/`。[v1.3 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.3)
 
 ~~~powershell
 python -m pip install -r requirements.txt
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.2 --verify-package
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.2 --mode smoke --port COM5 --out runs/smoke-v1.2
+python tools/run_board.py --verify-package
+python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.3
 ~~~
 
-串口号按实际连接填写。XSCT 安装在其他位置时加 `--xsct "实际路径/xsct.bat"`。脚本会复位板卡，通过 JTAG 装载并校验板端输出。每次使用新的输出目录。成功时可查看 `performance.json`、`first_board_mask.png` 和原始日志。快速上板包的输入是合成 RGB 测试图。
+将 `COM5` 改为实际串口，并为每次运行选择新的输出目录。若 SDK 安装在其他位置，使用 `--xsct` 指定 `xsct.bat`。脚本通过 JTAG 装载板卡，逐字节比较合成图的逐层 trace、logits 和掩膜。
 
-- [冻结首图逐层验证](evidence/board/smoke/performance.json)
-- [正式板测数据复跑与文件结构](docs/reproduce.md)
-- [HLS、Vivado 和固件构建](docs/build.md)
-- [模型输入、类别和权重说明](models/README.md)
+- [批测、长测与融合对照](docs/reproduce.md)
+- [HLS、Vivado 和固件构建及驻留换模](docs/build.md)
+- [模型与数据](models/README.md)
+- [首层融合实现与迭代记录](REPORT.md)

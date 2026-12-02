@@ -2,7 +2,7 @@
 
 模型为 MobileNetV3-Small + LR-ASPP。输入为 320×576 RGB、HWC、uint8。输出为 40×72×4 量化 logits 和 320×576 uint8 掩膜。类别为 Other、Road、Vehicle、Pedestrian，忽略标号 255。
 
-发布包包含 622,144 字节 INT8 权重、模型图和生成头文件。该模型的工作分支使用 BDD100K 的 128 张训练图做校准，独立 1,000 张验证图评估。完整数据按 [BDD100K 官方项目](https://www.vis.xyz/bdd100k/) 获取，并按训练工程的 BDD4 标注结构准备。
+发布包包含 622,144 字节 INT8 权重、模型图、DDR 算子程序 program.bin 和生成头文件。该模型的工作分支使用 BDD100K 的 128 张训练图做校准，独立 1,000 张验证图评估。完整数据按 [BDD100K 官方项目](https://www.vis.xyz/bdd100k/) 获取，并按训练工程的 BDD4 标注结构准备。
 
 数据根目录下，RGB 图放在 `bdd100k_images_10k/{train,val}/`，对应分割标签放在 `bdd100k_seg_maps/labels/{train,val}/`。软件评估根据同名文件配对。
 为软件评估准备模型 bundle 和对应的训练 checkpoint。软件评估另需 PyTorch、torchvision 和 x64 GCC，`MOBILENET_HOST_GCC` 可指定编译器。以下命令从仓库根目录运行，`$dataset` 指向已有数据集根目录。

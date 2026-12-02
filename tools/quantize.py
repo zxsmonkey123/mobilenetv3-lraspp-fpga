@@ -1,5 +1,6 @@
 """Export the fixed-shape MobileNetV3 graph and calibrate an AX7021B INT8 package."""
 import argparse
+from program_binary import export_program
 import math
 import operator
 import random
@@ -264,9 +265,11 @@ def export(steps, bounds, out, calibration, checkpoint):
     (out/"weights.bin").write_bytes(blob)
     np.savez_compressed(out/"framework_parameters.npz", **arrays)
     write_header(out/"program.h", ops, arena, len(blob))
-    base.save_json(out/"graph.json", dict(checkpoint_sha256=base.digest(checkpoint), arena_bytes=arena,
+    graph = dict(checkpoint_sha256=base.digest(checkpoint), arena_bytes=arena,
                     weight_bytes=len(blob), weights_sha256=base.digest(out/"weights.bin"),
-                    mac=sum(s.get("mac",0) for s in ops), calibration=calibration, ops=ops))
+                    mac=sum(s.get("mac",0) for s in ops), calibration=calibration, ops=ops)
+    export_program(out,graph)
+    base.save_json(out/"graph.json",graph)
     print(f"Exported {len(ops)} operations, {arena} activation bytes, {len(blob)} weight bytes",flush=True)
 
 

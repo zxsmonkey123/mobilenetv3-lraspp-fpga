@@ -1,5 +1,6 @@
 """Program the AX7021B over JTAG, verify its DDR outputs and record board timing."""
 import argparse
+from program_binary import encode_program
 import errno
 import msvcrt
 import hashlib
@@ -17,7 +18,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.1"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.3"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -67,13 +68,18 @@ def main():
     parser.add_argument("--xsct", type=Path, default=DEFAULT_XSCT)
     parser.add_argument("--port", default="COM5")
     parser.add_argument("--mode", choices=("smoke", "batch", "long"), default="smoke")
+    parser.add_argument("--no-stem-fused", action="store_true", help="Disable op 2 to 3 fusion")
     parser.add_argument("--no-line-fused", action="store_true", help="Disable op 10 to 11 fusion")
     parser.add_argument("--serial", action="store_true", help="Disable asynchronous scheduling")
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--reload-model", action="store_true",
+                        help="Restart resident firmware with new model files and the same smoke RGB")
     parser.add_argument("--verify-package", action="store_true")
     args = parser.parse_args()
+    if args.reload_model and args.mode != "smoke":
+        parser.error("--reload-model requires the same resident smoke RGB")
     build = args.package.resolve()
     manifest = load(build / "manifest.json")
     for name, expected in manifest["sha256"].items():
@@ -86,6 +92,10 @@ def main():
         with (build/"model/weights.bin").open("rb") as weights:
             if len(expected_rgb) != 768 or weights.read(768) != expected_rgb:
                 raise ValueError("Input RGB LUT differs from the bitstream table")
+    program = (build/"model/program.bin").read_bytes()
+    graph = load(build/"model/graph.json")
+    if sha(build/"model/program.bin") != graph["program_sha256"] or program != encode_program(graph):
+        raise ValueError("Program hash differs from graph")
     if args.verify_package:
         print(f"Verified {len(manifest['sha256'])} files in {build}")
         return
@@ -111,10 +121,9 @@ def main():
     for timing in (acceptance, signed):
         if min(float(timing[name]) for name in ("WNS_ns", "WHS_ns")) < 0:
             raise ValueError("Negative setup or hold margin")
-    if int(signed["critical_drc"]):
+    if int(signed["critical_drc"]) or not 0 < int(signed["DSP"]) <= 220:
         raise ValueError("Independent timing signoff failed")
     firmware = build / "model"
-    graph = load(firmware/"graph.json")
     samples = load(args.baseline/"samples.json")
     rgb = args.baseline.resolve()/"sample_rgb.bin"
     if sha(rgb) != samples["rgb_sha256"] or sha(firmware/"weights.bin") != graph["weights_sha256"]:
@@ -132,7 +141,11 @@ def main():
             rgb.write_bytes(stream.read(RGB_BYTES))
     crc = zlib.crc32((firmware/"weights.bin").read_bytes())
     frames, op_records = [], []
+    has_stem_line = bool(manifest.get("stem_line_fusion"))
+    stem_requested = has_stem_line and not args.no_stem_fused
+    timing_words = 12 if has_stem_line else 11
     line_mode, layer_counters = None, []
+    stem_mode, stem_counters = None, []
     trace_bytes = stress_count = wall_us = 0
     stress_last = conv_split = None
     pool_writer = None
@@ -140,7 +153,15 @@ def main():
     pipeline = None
     with serial.Serial(args.port, 115200, timeout=0.5) as uart, (args.out/"uart.log").open("wb") as uart_log:
         uart.reset_input_buffer()
-        program_args = [build, mode, count, rgb, hex(crc), schedule, int(line_fused)]
+        program_args = [build, mode, count, rgb, hex(crc), schedule, int(line_fused), hex(zlib.crc32(program))]
+        if has_stem_line:
+            program_args.append(int(stem_requested))
+        if args.reload_model:
+            elf_header = (build/"mobilenet.elf").read_bytes()[:28]
+            if elf_header[:6] != b"\x7fELF\x01\x01":
+                raise RuntimeError("Resident firmware must be a 32-bit little-endian ELF")
+            program_args.extend((hex(int.from_bytes(elf_header[24:28], "little")),
+                                 hex(zlib.crc32(rgb.read_bytes()))))
         program = xsct(args.xsct, "program_board.tcl", program_args,
                        args.out/"program.log", 420)
         if "JTAG_STARTED" not in program:
@@ -158,8 +179,11 @@ def main():
                 raise RuntimeError(",".join(fields))
             if kind == "LINE_MODE":
                 line_mode = int(fields[1])
-            if kind == "LINE":
-                layer_counters.append(dict(zip(
+            if kind == "STEM_MODE":
+                stem_mode = int(fields[1])
+            if kind in ("LINE", "STEM"):
+                counters = stem_counters if kind == "STEM" else layer_counters
+                counters.append(dict(zip(
                     ("op", "elapsed_us", "pl_cycles", "read_beats", "write_beats"),
                     map(int, fields[1:]), strict=True)))
             if kind == "FRAME":
@@ -197,20 +221,26 @@ def main():
     if dynamic and (line_mode not in (0, 1) or
                     [row["op"] for row in layer_counters] != ([10] if line_mode else [10, 11])):
         raise RuntimeError("Missing line-fusion mode or layer counters")
+    if has_stem_line and (stem_mode != int(stem_requested) or
+                          [row["op"] for row in stem_counters] != ([2] if stem_requested else [2, 3])):
+        raise RuntimeError("Missing or incorrect stem-fusion mode or counters")
     outputs = args.out/"board_logits.bin", args.out/"board_masks.bin"
     extra = args.out/("board_trace.bin" if trace_bytes else "long_latency_us.bin")
-    upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,11],
+    upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,timing_words],
                   args.out/"readback.log", 600)
     match = re.search(r"LIVE_FCLK_MHZ=([0-9.]+)",upload)
     if not match or abs(float(match[1])-float(acceptance["actual_mhz"])) > 0.02:
         raise RuntimeError("Live FCLK differs from implementation")
     result = dict(line_fused=bool(line_mode) if dynamic else line_fused,
-                  line_fused_requested=line_fused, last_frame_layer_counters=layer_counters, mode=args.mode, variant=args.variant, firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"],
+                  line_fused_requested=line_fused, resident_model_reload=args.reload_model, last_frame_layer_counters=layer_counters, mode=args.mode, variant=args.variant, firmware=args.firmware, fclk_mhz=float(match[1]), weights_sha256=graph["weights_sha256"], program_sha256=graph["program_sha256"],
                   rgb_sha256=sha(rgb), system_bit_sha256=sha(build/"system.bit"),
                   firmware_sha256=sha(build/"mobilenet.elf"),
                   timer_start="resized RGB ready in board DDR", timer_stop="mask ready in board DDR",
                   timer_excludes=["JPEG decode", "PIL resize", "JTAG transfer", "CRC/UART"],
                   latency_percentiles="nearest rank")
+    if has_stem_line:
+        result.update(stem_fused=bool(stem_mode), stem_fused_requested=stem_requested,
+                      last_frame_stem_counters=stem_counters)
     if mode:
         expected_count = count if mode == 1 else stress_count
         expected_inflight = 2 if schedule else 1
@@ -306,9 +336,16 @@ def main():
             result["pool_fused"] = dict(count=pool_fused[0], ddr_read_bytes_avoided=pool_fused[1])
     else:
         raw = np.fromfile(extra,dtype="<u4")
-        if len(raw) != stress_count*11 or stress_count < 2:
+        if len(raw) != stress_count*timing_words or stress_count < 2:
             raise RuntimeError("Incomplete pipeline telemetry")
-        sequence, indices, times, intervals, overlap, conv, cache, output, wait, mask, mask_cache = raw.reshape(-1,11).T
+        columns = raw.reshape(-1,timing_words).T
+        sequence, indices, times, intervals, overlap, conv, cache, output, wait, mask, mask_cache = columns[:11]
+        if has_stem_line:
+            launch = columns[11]
+            if schedule == 2 and (not np.all(launch[:-1]) or launch[-1]):
+                raise RuntimeError("Missing next-frame maskpost launch timing")
+            if schedule == 2:
+                result["mask_launch_after_next_frame_start"] = summary(launch[:-1])
         if not (np.array_equal(sequence,np.arange(stress_count)) and
                 np.array_equal(indices,sequence % count) and intervals[0] == 0 and
                 np.all(intervals[1:]) and np.all(overlap <= mask) and
@@ -322,6 +359,8 @@ def main():
                       telemetry_columns=["sequence","input","latency_us","interval_us","overlap_us",
                                          "conv_us","cache_us","output_us","wait_us",
                                          "mask_elapsed_us","mask_cache_us"])
+        if has_stem_line:
+            result["telemetry_columns"].append("mask_after_next_start_us")
         if wall_us < 60_000_000 or len(times) != stress_count or not np.all(times):
             raise RuntimeError("Long run incomplete")
         if stress_last is None or stress_last[0] != (stress_count-1)%count:
@@ -362,9 +401,3 @@ if __name__ == "__main__":
         finally:
             lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-
-
-
-
-
-

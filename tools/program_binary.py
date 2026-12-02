@@ -1,0 +1,38 @@
+"""Serialize the fixed little-endian DDR program ABI."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import struct
+import zlib
+
+KINDS = ("INPUT", "CONV", "LUT", "POOL", "MUL", "RESIZE", "ADD")
+HEADER = struct.Struct("<8I")
+OP = struct.Struct("<Ihh4H3I2i8B")
+MAGIC = 0x3731504D
+
+def encode_program(graph):
+    ops = bytearray()
+    for node in graph["ops"]:
+        a,b = (node["inputs"] + [-1,-1])[:2]
+        ops.extend(OP.pack(KINDS.index(node["kind"]), a,b,*node["shape"],node["zero"],node["arena"],
+            *(node.get(k,0) for k in ("data","quant","mult","mult_b","shift","kernel","stride","padding","dilation")),
+            int(node.get("groups",1)!=1),node.get("clip",0),0))
+    return HEADER.pack(MAGIC,1,len(graph["ops"]),graph["arena_bytes"],graph["weight_bytes"],zlib.crc32(ops),0,0)+ops
+
+def export_program(package, graph):
+    data = encode_program(graph)
+    (package/"program.bin").write_bytes(data)
+    graph["program_sha256"]=hashlib.sha256(data).hexdigest()
+
+def main():
+    parser=argparse.ArgumentParser()
+    parser.add_argument("package",type=Path)
+    folder=parser.parse_args().package
+    path=folder/"graph.json"
+    graph=json.loads(path.read_text())
+    export_program(folder,graph)
+    path.write_text(json.dumps(graph,indent=2)+"\n",encoding="utf-8")
+
+if __name__=="__main__":
+    main()

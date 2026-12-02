@@ -1,4 +1,5 @@
 #include "fastconv.h"
+#include "line_layout.h"
 #include "maskpost.h"
 #include "inference.h"
 #include "program.h"
@@ -77,6 +78,30 @@ static bool check_stem(const char *rgb_path, const std::vector<uint8_t> &weight,
         if (!equal(image,&trace[offset[0]],0) ||
             !equal(output,&trace[offset[1+selector]],1+selector)) return false;
     }
+    const auto dw=words(&weight[ops[3].data],144);
+    const auto dw_quant=words(&weight[ops[3].quant],256);
+    for (unsigned i=0;i<dw.size();++i) coeff[STEM_DW_WEIGHT_WORDS+i]=dw[i];
+    for (unsigned i=0;i<dw_quant.size();++i) quant[STEM_DW_QUANT_WORDS+i]=dw_quant[i];
+    const unsigned mirror_base=23040;
+    const unsigned mirror_words=tensor_bytes(&ops[2])/8;
+    for (unsigned mirror=0;mirror<2;++mirror) {
+        output.assign(200000,0);
+        overlap.assign(200000,0);
+        image.resize(200000,0);
+        fastconv(input.data(),coeff.data(),quant.data(),output.data(),
+                 IMG_H,IMG_W,1,stem.h,stem.w,2,stem.kernel,stem.stride,stem.padding | (8*mirror_base),
+                 0x28a00U | (mirror ? 0x10000U : 0) | stem.dilation,
+                 stem.depthwise,ops[0].zero,stem.zero,
+                 stem.clip | (ops[3].clip<<8) | (ops[3].zero<<16) | (ops[2].zero<<24),
+                 table_word,overlap.data(),image.data());
+        const std::vector<word64> observed(overlap.begin(),overlap.begin()+mirror_base);
+        const std::vector<word64> mirrored(overlap.begin()+mirror_base,overlap.begin()+mirror_base+mirror_words);
+        if (!equal(observed,&trace[offset[3]],3)) return false;
+        if (mirror && !equal(mirrored,&trace[offset[2]],2)) return false;
+        if (!mirror) for (const auto &beat:mirrored) if (beat!=0) return false;
+        for (const auto &beat:output) if (beat!=0) return false;
+    }
+    std::printf("STEM_LINE_FROZEN_PASS\n");
     std::printf("RGB_STEM_FROZEN_PASS\n");
     return true;
 }
@@ -116,7 +141,7 @@ int main() {
             (out.depthwise && out.kernel==5 && out.stride==1 && out.dilation==2 ? 0x100U : 0);
         fastconv(input.data(), coeff.data(), params.data(), output.data(),
                  in.h,in.w,iw,out.h,out.w,ow,out.kernel,out.stride,out.padding,flags,
-                 out.depthwise,in.zero,out.zero,out.clip,0,output.data());
+                 out.depthwise,in.zero,out.zero,out.clip,0,output.data(),output.data());
         if (!equal(output,&trace[offset[i]],i)) return 1;
 #ifdef MOBILENET_FUSE_LUT
         if (i+1<OP_COUNT && ops[i+1].kind==LUT && ops[i+1].a==(int)i) {
@@ -130,7 +155,7 @@ int main() {
 #endif
             fastconv(input.data(),coeff.data(),params.data(),output.data(),
                      in.h,in.w,iw,out.h,out.w,ow,out.kernel,out.stride,out.padding,flags,
-                     out.depthwise,in.zero,out.zero,out.clip,selector,output.data());
+                     out.depthwise,in.zero,out.zero,out.clip,selector,output.data(),output.data());
             if (!equal(output,&trace[offset[i+1]],i+1)) return 1;
             ++fused_count;
         }

@@ -42,11 +42,15 @@ foreach delay {max min} {
 }
 puts "FINAL_TIMING WNS=$margin(max) WHS=$margin(min) critical_drc=[llength $bad]"
 if {$margin(max)<0 || $margin(min)<0 || [llength $bad]} {error "Implementation acceptance failed"}
+report_utilization -file [file join $build final_utilization.rpt]
+set dsp [llength [get_cells -hier -filter {REF_NAME == DSP48E1}]]
+if {$dsp<1 || $dsp>220} {error "Unexpected DSP count: $dsp"}
 if {!$standalone} {write_checkpoint -force [file join $build system.dcp]}
 set marker [open [file join $build signoff_pass.txt] w]
 puts $marker "WNS_ns=$margin(max)"
 puts $marker "WHS_ns=$margin(min)"
 puts $marker "critical_drc=[llength $bad]"
+puts $marker "DSP=$dsp"
 close $marker
 if {$standalone} {close_design} else {close_project}
 

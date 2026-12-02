@@ -5,6 +5,7 @@ set action $::env(MOBILENET_HLS_ACTION)
 set project [expr {$action eq "cosim_retimed" ? "hls_dense_retimed_cosim_packed" :
                    $action eq "cosim" ? "hls_dense_cosim_packed" : "hls_fusedrom_dense_packed"}]
 if {$action in {csim vectors}} {set project hls_dynamic_vectors_csim}
+if {[info exists ::env(MOBILENET_HLS_PROJECT)]} {set project $::env(MOBILENET_HLS_PROJECT)}
 open_project -reset $project
 set_top fastconv
 set flags "-DMOBILENET_FUSE_LUT -DMOBILENET_SEPARATE_DW_RQ -DMOBILENET_REGISTER_POINTWISE -DMOBILENET_RGB_STEM -DMOBILENET_DW_PARITY -DMOBILENET_DW_WRITER -DMOBILENET_DW_PIPELINED_RQ -DMOBILENET_REGISTER_PRODUCT -DMOBILENET_REGISTER_PRODUCT_OUTPUT"
@@ -30,5 +31,3 @@ if {$action in {cosim cosim_retimed}} {
     export_design -format ip_catalog -vendor local.fpga -library user -version 1.0
 }
 exit
-
-

@@ -1,5 +1,4 @@
 #include "inference.h"
-#include "program.h"
 
 #include <string.h>
 
@@ -17,7 +16,7 @@ static XTime ticks(void) {
     return now;
 }
 
-static uint8_t arena[ARENA_BYTES] __attribute__((aligned(64)));
+static uint8_t arena[MAX_ARENA_BYTES] __attribute__((aligned(64)));
 
 void inference_publish_arena(void) {
     // Startup clears BSS through the CPU cache before the noncoherent PL owns it.
@@ -46,13 +45,13 @@ static unsigned interpolate(const uint8_t *src, unsigned w, unsigned c, Coord y,
     return top*(total-y.fraction)+bottom*y.fraction;
 }
 
-int inference(const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits,
+int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits,
               uint8_t *padded_output) {
     memset(stage_ticks,0,sizeof(stage_ticks));
-    uint8_t pl_pending[OP_COUNT]={0};
-    for (unsigned i=0; i<OP_COUNT; ++i) {
+    uint8_t pl_pending[MAX_OPS]={0};
+    for (unsigned i=0; i<op_count; ++i) {
         const Op *op = &ops[i];
-        uint8_t *dst = i==OP_COUNT-1 && padded_output ? padded_output : arena+op->offset;
+        uint8_t *dst = i==op_count-1 && padded_output ? padded_output : arena+op->offset;
         const Op *a = op->a >= 0 ? &ops[op->a] : NULL;
         const Op *b = op->b >= 0 ? &ops[op->b] : NULL;
         const uint8_t *src = a ? arena+a->offset : NULL;
@@ -84,7 +83,7 @@ int inference(const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace
                 fpga_stem_trace(trace ? image_trace : NULL);
             }
 #ifdef MOBILENET_FUSE_LUT
-            if (i+1<OP_COUNT && ops[i+1].kind==LUT && ops[i+1].a==(int)i) {
+            if (i+1<op_count && ops[i+1].kind==LUT && ops[i+1].a==(int)i) {
                 const Op *act=&ops[i+1];
                 if (trace) {
                     if (conv(a,op,src,dst,weights+op->data,weights+op->quant,0)) return (int)i;
@@ -143,8 +142,8 @@ int inference(const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace
         else pl_pending[i]=1;
         if (trace) trace(i,dst,size);
     }
-    const uint8_t *padded = padded_output ? padded_output : arena+ops[OP_COUNT-1].offset;
-    if (pl_pending[OP_COUNT-1]) handoff_cache(padded,tensor_bytes(&ops[OP_COUNT-1]),0);
+    const uint8_t *padded = padded_output ? padded_output : arena+ops[op_count-1].offset;
+    if (pl_pending[op_count-1]) handoff_cache(padded,tensor_bytes(&ops[op_count-1]),0);
     for (unsigned p=0; p<LOGIT_H*LOGIT_W; ++p)
         memcpy(logits+p*LOGIT_C,padded+p*pad8(LOGIT_C),LOGIT_C);
     return 0;

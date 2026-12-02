@@ -1,16 +1,5 @@
 #include <ap_int.h>
 #include <stdint.h>
-#include "resize_rom.h"
-#define resize_codes resize_codes_1
-#include "resize_rom.h"
-#undef resize_codes
-#define resize_codes resize_codes_2
-#include "resize_rom.h"
-#undef resize_codes
-#define resize_codes resize_codes_3
-#include "resize_rom.h"
-#undef resize_codes
-
 typedef ap_uint<64> word;
 
 static unsigned char add_code(ap_int<9> a,ap_int<9> b,ap_int<30> ma,ap_int<30> mb,unsigned zo) {
@@ -73,10 +62,25 @@ void spatialops(const word *a,const word *b,word *out,unsigned resize,
     word top[ROW],bottom[ROW];
 #pragma HLS RESOURCE variable=top core=RAM_2P_BRAM
 #pragma HLS RESOURCE variable=bottom core=RAM_2P_BRAM
-#pragma HLS RESOURCE variable=resize_codes core=ROM_2P_BRAM
-#pragma HLS RESOURCE variable=resize_codes_1 core=ROM_2P_BRAM
-#pragma HLS RESOURCE variable=resize_codes_2 core=ROM_2P_BRAM
-#pragma HLS RESOURCE variable=resize_codes_3 core=ROM_2P_BRAM
+unsigned char resize_codes[4081],resize_codes_1[4081],resize_codes_2[4081],resize_codes_3[4081];
+#pragma HLS RESOURCE variable=resize_codes core=RAM_2P_BRAM
+#pragma HLS RESOURCE variable=resize_codes_1 core=RAM_2P_BRAM
+#pragma HLS RESOURCE variable=resize_codes_2 core=RAM_2P_BRAM
+#pragma HLS RESOURCE variable=resize_codes_3 core=RAM_2P_BRAM
+    word table[511];
+    for (unsigned i=0;i<511;++i) {
+#pragma HLS PIPELINE II=1
+        table[i]=b[i];
+    }
+    for (unsigned i=0;i<4081;++i) {
+#pragma HLS PIPELINE II=1
+        const word packed=table[i>>3];
+        const unsigned char value=packed.range(8*(i&7)+7,8*(i&7));
+        resize_codes[i]=value;
+        resize_codes_1[i]=value;
+        resize_codes_2[i]=value;
+        resize_codes_3[i]=value;
+    }
     unsigned prev_top=H,prev_bottom=H;
     for (unsigned y=0;y<2*H;++y) {
         const unsigned ny=y ? 2*y-1 : 0;

@@ -2,7 +2,7 @@
 module pool_tap (
     input wire clk, reset,
     input wire cfg_valid,
-    input wire [24:0] cfg,
+    input wire [25:0] cfg,
     input wire write_valid, write_ready,
     input wire [7:0] write_strobe,
     input wire [63:0] write_data,
@@ -17,6 +17,9 @@ module pool_tap (
     reg clearing, sample_valid, enabled, stalled;
     reg [5:0] sample_group;
     reg [63:0] sample_data;
+    reg stem_mirror;
+    reg [10:0] phase_beat;
+    wire pool_beat = !stem_mirror || phase_beat >= 11'd1152;
     wire fire = write_valid && write_ready;
     wire complete = enabled && !clearing && !sample_valid && remaining == 0;
     wire [5:0] update_group = clearing ? clear_group : sample_group;
@@ -32,11 +35,17 @@ module pool_tap (
             remaining <= 0;
             stalled <= 0;
             wait_cycles <= 0;
+            stem_mirror <= 0;
+            phase_beat <= 0;
         end else begin
             stalled <= write_valid && !write_ready;
             if (stalled) wait_cycles <= wait_cycles + 1'b1;
             sample_valid <= 0;
+            if (enabled && stem_mirror && fire)
+                phase_beat <= phase_beat == 11'd1439 ? 11'd0 : phase_beat + 1'b1;
             if (cfg_valid) begin
+                stem_mirror <= cfg[25];
+                phase_beat <= 0;
                 enabled <= cfg[5:0] >= 2 && cfg[5:0] <= 36 && cfg[24:6] != 0;
                 clearing <= cfg[5:0] >= 2 && cfg[5:0] <= 36;
                 remaining <= cfg[24:6];
@@ -48,7 +57,7 @@ module pool_tap (
             end else if (clearing) begin
                 if (clear_group + 1'b1 == groups) clearing <= 0;
                 else clear_group <= clear_group + 1'b1;
-            end else if (enabled && remaining != 0 && fire && &write_strobe) begin
+            end else if (enabled && remaining != 0 && fire && pool_beat && &write_strobe) begin
                 sample_valid <= 1;
                 sample_group <= write_group;
                 sample_data <= write_data;

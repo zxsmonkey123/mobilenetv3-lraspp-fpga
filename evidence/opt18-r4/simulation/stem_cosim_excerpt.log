@@ -1,0 +1,13 @@
+STEM_LINE_FROZEN_PASS
+RGB_STEM_FROZEN_PASS
+STEM_LINE_FROZEN_PASS
+RGB_STEM_FROZEN_PASS
+// RTL Simulation : "Inter-Transaction Progress" ["Intra-Transaction Progress"] @ "Simulation Time"
+// RTL Simulation : 0 / 4 [n/a] @ "116000"
+// RTL Simulation : 1 / 4 [n/a] @ "6606116000"
+// RTL Simulation : 2 / 4 [n/a] @ "13214652000"
+// RTL Simulation : 3 / 4 [n/a] @ "18153508000"
+// RTL Simulation : 4 / 4 [n/a] @ "23832164000"
+STEM_LINE_FROZEN_PASS
+RGB_STEM_FROZEN_PASS
+INFO: [COSIM 212-1000] *** C/RTL co-simulation finished: PASS ***
