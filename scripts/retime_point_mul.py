@@ -19,6 +19,14 @@ def retime(path):
             "assign ret_V_fu_38_p2 = product_pipeline;",
     }
     guard = "if (((1'b1 == ap_ce_reg) & (1'b0 == ap_block_pp0_stage0_11001))) begin"
+    # HLS can emit a free-running multiplier with no clock-enable port.
+    if "input   ap_ce;" not in source:
+        guard = "if ((1'b0 == ap_block_pp0_stage0_11001)) begin"
+        old_result = "assign ret_V_fu_38_p2 = ($signed(ret_V_fu_38_p0) * $signed(ret_V_fu_38_p1));"
+        del edits[old_result]
+        edits["assign ap_return = ($signed(ret_V_fu_38_p0) * $signed(ret_V_fu_38_p1));"] = (
+            "assign ap_return = product_pipeline;"
+        )
     if source.count(guard) != 1:
         raise ValueError("Unexpected multiplier pipeline enable")
     for old, new in edits.items():
@@ -30,4 +38,3 @@ def retime(path):
 
 if __name__ == "__main__":
     retime(Path(sys.argv[1]))
-

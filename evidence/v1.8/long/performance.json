@@ -1,0 +1,153 @@
+{
+  "line_fused": true,
+  "line_fused_requested": true,
+  "resident_model_reload": false,
+  "last_frame_layer_counters": [
+    {
+      "op": 10,
+      "elapsed_us": 1700,
+      "pl_cycles": 212475,
+      "read_beats": 23553,
+      "write_beats": 25920
+    }
+  ],
+  "mode": "long",
+  "variant": "post_fusedrom",
+  "package_version": "opt22-ab",
+  "firmware": "opt21_line13_line18",
+  "fclk_mhz": 124.999999,
+  "weights_sha256": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
+  "program_sha256": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c",
+  "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
+  "system_bit_sha256": "67888bd9663007e69d82d3d14b19b2e9c1ee4f217df442e602f54f9c3137f0a6",
+  "firmware_sha256": "d2cfbf11e343732c02c5e9d3c9076fabc6539e0ef86ffab1727d70370d52cffc",
+  "timer_start": "resized RGB ready in board DDR",
+  "timer_stop": "mask ready in board DDR",
+  "timer_excludes": [
+    "JPEG decode",
+    "PIL resize",
+    "JTAG transfer",
+    "CRC/UART"
+  ],
+  "latency_percentiles": "nearest rank",
+  "stem_fused": true,
+  "stem_fused_requested": true,
+  "last_frame_stem_counters": [
+    {
+      "op": 2,
+      "elapsed_us": 3155,
+      "pl_cycles": 373920,
+      "read_beats": 69298,
+      "write_beats": 23040
+    }
+  ],
+  "line13_fused": true,
+  "line13_counters": [
+    {
+      "op": 13,
+      "elapsed_us": 1375,
+      "pl_cycles": 171958,
+      "read_beats": 9355,
+      "write_beats": 31680
+    }
+  ],
+  "line18_fused": true,
+  "line18_counters": [
+    {
+      "op": 18,
+      "elapsed_us": 1011,
+      "pl_cycles": 126352,
+      "read_beats": 9676,
+      "write_beats": 8640
+    }
+  ],
+  "async_mask": true,
+  "mask_schedule": 2,
+  "resident_rgb": false,
+  "max_inflight": 2,
+  "submitted_frames": 1812,
+  "completed_frames": 1812,
+  "dropped_frames": 0,
+  "reordered_frames": 0,
+  "mask_launch_after_next_frame_start": {
+    "mean_ms": 3.16,
+    "p50_ms": 3.16,
+    "p95_ms": 3.16,
+    "max_ms": 3.16
+  },
+  "completion_interval": {
+    "mean_ms": 33.128043070127,
+    "p50_ms": 33.13,
+    "p95_ms": 33.134,
+    "max_ms": 33.136
+  },
+  "overlap": {
+    "mean_ms": 1.9167373068432672,
+    "p50_ms": 1.918,
+    "p95_ms": 1.918,
+    "max_ms": 1.919
+  },
+  "conv_axi_ddr": {
+    "mean_ms": 28.601274834437085,
+    "p50_ms": 28.601,
+    "p95_ms": 28.604,
+    "max_ms": 28.607
+  },
+  "conv_cache": {
+    "mean_ms": 0.028997792494481235,
+    "p50_ms": 0.029,
+    "p95_ms": 0.029,
+    "max_ms": 0.029
+  },
+  "compact_logits_flush": {
+    "mean_ms": 0.02699227373068433,
+    "p50_ms": 0.027,
+    "p95_ms": 0.027,
+    "max_ms": 0.027
+  },
+  "padded_logits_copy_bytes_per_frame": 0,
+  "mask_cache_flush": {
+    "mean_ms": 0.164,
+    "p50_ms": 0.164,
+    "p95_ms": 0.164,
+    "max_ms": 0.164
+  },
+  "mask_poll_wait": {
+    "mean_ms": 0.001044701986754967,
+    "p50_ms": 0.0,
+    "p95_ms": 0.0,
+    "max_ms": 1.893
+  },
+  "mask_launch_to_observed_completion": {
+    "mean_ms": 1.9177825607064016,
+    "p50_ms": 1.918,
+    "p95_ms": 1.918,
+    "max_ms": 1.919
+  },
+  "telemetry_columns": [
+    "sequence",
+    "input",
+    "latency_us",
+    "interval_us",
+    "overlap_us",
+    "conv_us",
+    "cache_us",
+    "output_us",
+    "wait_us",
+    "mask_elapsed_us",
+    "mask_cache_us",
+    "mask_after_next_start_us"
+  ],
+  "stress_frames": 1812,
+  "wall_us": 60033805,
+  "last_frame_index": 11,
+  "last_frame_byte_exact": true,
+  "sustained_fps": 30.182994397906313,
+  "end_to_end": {
+    "mean_ms": 38.20670860927152,
+    "p50_ms": 38.209,
+    "p95_ms": 38.213,
+    "max_ms": 38.214
+  },
+  "latency_sha256": "d7fe902f18908e3fd89987f58fd83f5e52967b6772802dff4c7d4a2464675581"
+}

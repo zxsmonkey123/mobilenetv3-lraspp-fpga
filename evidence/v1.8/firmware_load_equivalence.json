@@ -1,0 +1,16 @@
+{
+  "original_elf_sha256": "d2cfbf11e343732c02c5e9d3c9076fabc6539e0ef86ffab1727d70370d52cffc",
+  "published_elf_sha256": "00e56a5a23da6b08a4d935190b89b90ed67b5ff78880d9931a754ebfb832c650",
+  "entry": 1048576,
+  "identical_load_segments": [
+    {
+      "virtual_address": 1048576,
+      "physical_address": 1048576,
+      "file_size": 65552,
+      "memory_size": 3645312,
+      "flags": 7,
+      "alignment": 65536,
+      "sha256": "be09809651d6e19a44315d94663ef94e60ad10226d78485061a99036b7fea1c9"
+    }
+  ]
+}

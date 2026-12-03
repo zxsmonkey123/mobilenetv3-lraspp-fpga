@@ -50,6 +50,64 @@ static uint8_t requant_lane(ap_int<24> sum, word64 quant, unsigned shift,
     return requant_u8((int32_t)sum+bias,mult,shift,zp,clip);
 }
 
+static ap_uint<24> rgb_code(ap_uint<24> rgb) {
+#pragma HLS INLINE
+    ap_uint<24> code;
+    for (unsigned channel=0;channel<3;++channel) {
+#pragma HLS UNROLL
+        code.range(8*channel+7,8*channel)=rgb_lut[channel][(unsigned)rgb.range(8*channel+7,8*channel)];
+    }
+    return code;
+}
+
+static ap_uint<72> next_rgb_window(ap_uint<192>& group, ap_uint<24>& previous) {
+#pragma HLS INLINE
+    const ap_uint<24> first=rgb_code(group.range(23,0));
+    const ap_uint<24> second=rgb_code(group.range(47,24));
+    ap_uint<72> window;
+    window.range(23,0)=previous;
+    window.range(47,24)=first;
+    window.range(71,48)=second;
+    previous=second;
+    group >>= 48;
+    return window;
+}
+
+static void load_rgb_windows(const word64 *input, ap_uint<72> windows[288], ap_uint<24> pad) {
+#pragma HLS INLINE off
+#pragma HLS ARRAY_PARTITION variable=rgb_lut complete dim=1
+#pragma HLS RESOURCE variable=rgb_lut core=ROM_2P_BRAM
+    // Start forming windows after eight read cycles. The producer then stays
+    // ahead of the consumer until all 216 contiguous AXI words have arrived.
+    ap_uint<192> groups[72];
+#pragma HLS RESOURCE variable=groups core=RAM_2P_BRAM
+    ap_uint<192> incoming=0, outgoing=0;
+    ap_uint<24> previous=pad;
+    unsigned slot=0, write_group=0;
+    rgb_burst_and_pair:
+    for (unsigned pos=0;pos<216;++pos) {
+#pragma HLS PIPELINE II=1
+#pragma HLS DEPENDENCE variable=groups inter false
+        incoming >>= 64;
+        incoming.range(191,128)=input[pos];
+        if (++slot==3) {
+            groups[write_group++]=incoming;
+            slot=0;
+        }
+        if (pos>=8) {
+            const unsigned x=pos-8;
+            if ((x&3)==0) outgoing=groups[x>>2];
+            windows[x]=next_rgb_window(outgoing,previous);
+        }
+    }
+    rgb_pair_drain:
+    for (unsigned x=208;x<288;++x) {
+#pragma HLS PIPELINE II=1
+        if ((x&3)==0) outgoing=groups[x>>2];
+        windows[x]=next_rgb_window(outgoing,previous);
+    }
+}
+
 static void compute_conv(const word64 *input, const word64 *weights, const word64 *quant,
                          word64 *output, hls::stream<word64>& even, hls::stream<word64>& odd,
                          unsigned ih, unsigned iw, unsigned ic_words, unsigned oh, unsigned ow,
@@ -149,10 +207,6 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
     const bool rgb_stem=(dilation & 0x200)!=0;
     const bool rgb_diagnostic=(dilation & 0x400)!=0;
     dilation &= ~0xe00U;
-    word64 rgb_row[3][72];
-#pragma HLS ARRAY_PARTITION variable=rgb_row complete dim=1
-#pragma HLS RESOURCE variable=rgb_row core=RAM_1P_BRAM
-#pragma HLS ARRAY_PARTITION variable=rgb_lut complete dim=1
     const bool dw_writer=(dilation & 0x1000)!=0;
     dilation &= ~0x1000U;
     const bool parity=bool(dilation & 0x100);
@@ -189,37 +243,17 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
             unsigned bank=fused && !stem_line ? 0 : ky+rgb_bank;
             if (bank>=kernel) bank-=kernel;
             if (rgb_stem) {
-                const unsigned packed_size=3*iw/8;
-                rgb_load:
-                for (unsigned pos=0;pos<packed_size;++pos) {
+                load_rgb_windows(input+iy*216,stem_windows[bank],padded.range(23,0));
+                if (rgb_diagnostic) {
+                    ap_uint<72> window=0;
+                    rgb_trace_write:
+                    for (unsigned pos=0;pos<iw;++pos) {
 #pragma HLS PIPELINE II=1
-                    rgb_row[pos%3][pos/3]=input[iy*packed_size+pos];
-                }
-                ap_uint<192> rgb_group=0;
-                ap_uint<48> previous=padded.range(47,0);
-                rgb_expand:
-                for (unsigned pos=0;pos<iw;++pos) {
-#pragma HLS PIPELINE II=1
-                    if ((pos&7)==0) {
-                        const unsigned group=pos>>3;
-                        rgb_group.range(63,0)=rgb_row[0][group];
-                        rgb_group.range(127,64)=rgb_row[1][group];
-                        rgb_group.range(191,128)=rgb_row[2][group];
+                        if ((pos&1)==0) window=stem_windows[bank][pos>>1];
+                        word64 pixel=padded;
+                        pixel.range(23,0)=(pos&1) ? window.range(71,48) : window.range(47,24);
+                        rgb_trace[iy*iw+pos]=pixel;
                     }
-                    word64 pixel=padded;
-                    pixel.range(7,0)=rgb_lut[0][(unsigned)rgb_group.range(7,0)];
-                    pixel.range(15,8)=rgb_lut[1][(unsigned)rgb_group.range(15,8)];
-                    pixel.range(23,16)=rgb_lut[2][(unsigned)rgb_group.range(23,16)];
-                    if (pos&1) {
-                        ap_uint<72> window;
-                        window.range(47,0)=previous;
-                        window.range(71,48)=pixel.range(23,0);
-                        stem_windows[bank][pos>>1]=window;
-                    }
-                    previous.range(23,0)=previous.range(47,24);
-                    previous.range(47,24)=pixel.range(23,0);
-                    if (rgb_diagnostic) rgb_trace[iy*iw+pos]=pixel;
-                    rgb_group >>= 24;
                 }
             } else
             for (unsigned pos=0;pos<row_size;++pos) {
@@ -357,7 +391,7 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                         packed.range(8*o+7,8*o)=requant_lane(
                             pending[o],qparam[pending_ob][o],qshift[pending_ob][o],zp_out,clip&255U);
                     }
-                    if (pointwise) {
+                    if (pointwise || stem_line) {
 #ifdef MOBILENET_FUSE_LUT
                         if (lut_offset) {
                             for (unsigned lane=0;lane<8;++lane) {
@@ -448,19 +482,6 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
             }
         }
         if (stem_line && !downstream) {
-          stem_line_write:
-          for (unsigned pos=0;pos<output_row_size;++pos) {
-#pragma HLS PIPELINE II=1
-            word64 packed=output_row[pos];
-#ifdef MOBILENET_FUSE_LUT
-            for (unsigned lane=0;lane<8;++lane) {
-#pragma HLS UNROLL
-                const ap_uint<8> code=packed.range(8*lane+7,8*lane);
-                packed.range(8*lane+7,8*lane)=lookup[lane][code];
-            }
-#endif
-            line_rows[pw_bank][pos]=packed;
-          }
           if (debug) {
             stem_line_mirror:
             for (unsigned pos=0;pos<output_row_size;++pos) {

@@ -1,6 +1,6 @@
 # 复现板测
 
-v1.7使用 64 位门控与配套 ARM 固件，沿用 v1.6 的 INT8 模型。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+v1.8 复用 v1.7 的 ARM 固件和冻结 INT8 模型。将 v1.8 ZIP 解压到 `release/`。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 `README.md` 中的命令。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
@@ -9,7 +9,7 @@ v1.7使用 64 位门控与配套 ARM 固件，沿用 v1.6 的 INT8 模型。切�
 ~~~powershell
 $python = 'python'
 $port = 'COM5'
-$package = 'release/mobilenetv3-ax7021b-v1.7'
+$package = 'release/mobilenetv3-ax7021b-v1.8'
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
     & $python tools/run_board.py --package $package --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
@@ -21,4 +21,4 @@ foreach ($mode in 'smoke','batch','long') {
 
 外部用户按 BDD100K 的获取方式准备数据，并按模型文档重新生成同规格参考。单图合成验证可直接使用签核包中的输入和参考。
 
-`evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。`evidence/v1.7/` 保存 v1.7的签核、同板 A/B 结果和驻留换模记录。回退时用 `--package release/mobilenetv3-ax7021b-v1.6` 完整加载原签核包。板测口径见 [验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
+`evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。`evidence/v1.7/` 保存上一版签核。新验收证据见 [v1.8 证据索引](../evidence/v1.8/README.md)。回退时用 `--package release/mobilenetv3-ax7021b-v1.7` 完整加载原签核包。板测口径见 [验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。

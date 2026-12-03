@@ -29,5 +29,5 @@ python tools/quantize.py --bundle $bundle --checkpoint $checkpoint --dataset $da
 
 单检查点模式评估所选模型并生成相同格式的固定板测输入。历史 golden 对照仅适用于双检查点模式。
 
-以上流程生成软件定点参考。硬件使用的冻结 LUT 包随发布包提供。替换权重和算子图前需要重新核对固件头文件、硬件查表和部署 ABI。
+以上流程生成软件定点参考。v1.8 复用 v1.7 的冻结 INT8 权重、DDR 程序和激活 LUT，随发布包提供。软件评估读取同一模型的 BDD100K val 精度记录。 [INT8 评估](../evidence/v1.4/reference/int8_metrics.json)替换权重和算子图前需要重新核对固件头文件、硬件查表和部署 ABI。
 

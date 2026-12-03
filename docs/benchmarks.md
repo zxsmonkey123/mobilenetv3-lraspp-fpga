@@ -1,5 +1,20 @@
 # 板端验收数据
 
+## v1.8 验收数据
+
+| 同板长测 | 墙钟 ms/帧 | FPS |
+|---|---:|---:|
+| [v1.7 前测](../evidence/v1.8/v1.7_before/performance.json) | 35.137 | 28.460 |
+| [仅重叠 RGB 读入与组窗](../evidence/v1.8/stem_read_overlap_long/performance.json) | 33.889 | 29.508 |
+| [v1.8，另加首层直写行缓冲](../evidence/v1.8/long/performance.json) | **33.131** | **30.183** |
+| [v1.7 后测](../evidence/v1.8/v1.7_after/performance.json) | 35.139 | 28.459 |
+
+v1.8 在 60.033805 s 完成 1,812 帧，包含末帧排空，零丢帧、零乱序，末帧 DDR 回读一致。出帧间隔 P50/P95 为 33.130/33.134 ms，单帧延迟 P50/P95 为 38.209/38.213 ms。
+
+125 MHz 独立复签 WNS +0.007 ns、WHS +0.011 ns、关键 DRC 0，使用 47,134 LUT、38,480 FF、214/220 DSP、131.5/140 BRAM Tile 和 13,294/13,300 Slice。首图 113/113 个节点、两轮固定 100 张均逐字节一致。驻留换模及换回冻结模型均通过首图校验。 [签核](../evidence/v1.8/signoff_pass.txt) · [资源](../evidence/v1.8/final_utilization.rpt) · [首图](../evidence/v1.8/smoke/performance.json) · [批测一](../evidence/v1.8/batch_01/performance.json) · [批测二](../evidence/v1.8/batch_02/performance.json) · [换模](../evidence/v1.8/reload_perturbed/performance.json) · [换回](../evidence/v1.8/reload_frozen/performance.json)
+
+v1.8 沿用同一冻结 INT8 模型。BDD100K val 1,000 张上的 C 定点 mIoU 为 76.1048%，行人 IoU 为 34.5810%。 [模型评估](../evidence/v1.4/reference/int8_metrics.json) · [证据索引](../evidence/v1.8/README.md)
+
 ## v1.7 验收数据
 
 125 MHz 独立复签 WNS +0.107 ns、WHS +0.034 ns，关键 DRC 为 0。整板使用 47,004 LUT、38,032 FF、131.5 BRAM Tile 和 213/220 DSP。 [独立复签](../evidence/v1.7/signoff_pass.txt) · [资源报告](../evidence/v1.7/final_utilization.rpt) · [签核包清单](../evidence/v1.7/manifest.json) · [卷积 C/RTL 协同仿真](../evidence/v1.7/fusion_cosim_excerpt.log) · [旁路池化仿真](../evidence/v1.7/pool_cosim.log)

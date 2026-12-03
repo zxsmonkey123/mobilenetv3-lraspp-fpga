@@ -17,7 +17,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.7"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.8"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -420,6 +420,7 @@ if __name__ == "__main__":
     import msvcrt
 
     lock_path = Path(os.environ.get("MOBILENET_BOARD_LOCK", ROOT / "evidence" / "board.lock"))
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
     with lock_path.open("a+b") as lock:
         lock.seek(0)
         while True:

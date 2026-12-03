@@ -1,42 +1,40 @@
 # MobileNetV3-Small + LR-ASPP on ALINX AX7021B
 
-This project deploys INT8 MobileNetV3-Small + LR-ASPP for four-class BDD100K semantic segmentation on the ALINX AX7021B. The default deployment is v1.7 with four convolution fusion paths, which sustains 28.459 FPS at 125 MHz in the board benchmark.
+This project deploys INT8 MobileNetV3-Small + LR-ASPP for four-class BDD100K semantic segmentation on the ALINX AX7021B. Version 1.8 overlaps RGB reads with stem window assembly and sustains 30.183 FPS at 125 MHz in the board benchmark. The release includes the tested bitstream, ARM firmware, frozen model and a synthetic smoke test.
 
-面向 AX7021B（XC7Z020）的四类 BDD100K INT8 语义分割部署工程。v1.7启用 op 2→3、10→11、13→14 和 18→19 融合，沿用 v1.6 的 64 位 SE 门控和冻结 INT8 模型。固件从 DDR 加载算子参数、权重和激活查找表。
+面向 AX7021B（XC7Z020）的四类 BDD100K INT8 语义分割。v1.8 保留 op 2→3、10→11、13→14 和 18→19 四组融合，在首层重叠执行 RGB 读入与双像素组窗，并将激活直接送入深度卷积行缓冲。v1.8 沿用 v1.7 的 ARM 固件、64 位 SE 门控和冻结 INT8 模型，通过异步 maskpost 将掩膜写回与下一帧卷积重叠。
 
-| 指标 | v1.7 |
+| 指标 | v1.8 |
 |---|---:|
 | PL 时钟 | 125 MHz |
-| 持续吞吐，60.016243 s 完成 1,708 帧 | **28.459 FPS** |
-| 墙钟每帧 | 35.138 ms |
-| 出帧间隔 P95 | 35.144 ms |
-| 单帧延迟 P95 | 42.235 ms |
+| 60.033805 s 完成 1,812 帧 | **30.183 FPS** |
+| 墙钟每帧 | 33.131 ms |
+| 出帧间隔 P95 | 33.134 ms |
+| 单帧延迟 P95 | 38.213 ms |
 | BDD100K val 1,000 张 C 定点 INT8 mIoU | 76.1048% |
 | 行人 IoU | 34.5810% |
-| 合成首图节点校验 | 113/113 逐字节一致 |
-| DSP 用量 | 213/220 |
-| 独立时序复签 WNS / WHS | +0.107 / +0.034 ns |
-| 关键 DRC 违规 | 0 |
+| 首图 | 113/113 节点逐字节一致 |
+| 独立复签 WNS / WHS | +0.007 / +0.011 ns |
+| 关键 DRC | 0 |
+| DSP | 214/220 |
 
-板端计时从已缩放 RGB 在 DDR 中就绪开始，到掩膜写回 DDR 为止。 [板测数据与计时口径](docs/benchmarks.md) · [v1.7 时序签核](evidence/v1.7/signoff_pass.txt)
+计时从已缩放 RGB 在 DDR 就绪到掩膜写回 DDR，含末帧排空。 [板测记录](docs/benchmarks.md) · [签核记录](evidence/v1.8/signoff_pass.txt)
 
 ## 快速上板
 
-需要 Windows、Python 3.11、Xilinx SDK 2018.3 的 XSCT、AX7021B、JTAG 和板端串口。下载 v1.7 ZIP 与 SHA-256 校验文件，将 ZIP 解压到仓库的 `release/` 目录。从仓库根目录运行以下命令。[v1.7 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.7)
+需要 Windows、Python 3.11、Xilinx SDK 2018.3、JTAG 和板端串口。下载 v1.8 ZIP 和 SHA-256 校验文件，将 ZIP 解压到仓库的 `release/` 目录，然后在仓库根目录执行。 [v1.8 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.8)
 
 ~~~powershell
 python -m pip install -r requirements.txt
 python tools/run_board.py --verify-package
-python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.7
+python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.8
 ~~~
 
-将 `COM5` 改为实际串口，每次运行使用新的输出目录。若 SDK 安装在其他位置，用 `--xsct` 指定 `xsct.bat`。脚本通过 JTAG 完整加载 bitstream 和 ELF，逐字节比较合成图的逐层 trace、logits 和掩膜。
-
-回退到 v1.6 时，将该版 ZIP 解压到同一目录，显式选择 v1.6 包并完整加载。[v1.6 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.6)
+按实际连接选择串口，每次运行使用新输出目录。若 SDK 安装在其他位置，用 `--xsct` 指定 `xsct.bat`。回退时将 v1.7 ZIP 解压到同一目录，通过 JTAG 完整加载。 [v1.7 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.7)
 
 ~~~powershell
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.6 --verify-package
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.6 --mode smoke --port COM5 --out runs/smoke-v1.6-rollback
+python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.7 --verify-package
+python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.7 --mode smoke --port COM5 --out runs/smoke-v1.7-rollback
 ~~~
 
 ## 获取与整理 BDD100K 数据集

@@ -47,7 +47,16 @@ if {[info exists experiment] && [regexp {^a3fault_[0-9]+_[0-9]+_[0-9]+$} $experi
 if {[info exists experiment] && $experiment eq "a3f01"} {set spatial_hls hls_spatial64}
 if {[info exists experiment] && $experiment eq "a3z01"} {set spatial_hls hls_spatial64}
 if {[info exists experiment] && $experiment eq "a4d01"} {set spatial_hls hls_spatial64}
-if {[info exists ::env(MOBILENET_EXTRA_LINE_FUSION)] && $::env(MOBILENET_EXTRA_LINE_FUSION) eq "1"} {
+if {[info exists ::env(OPT22_BUILD)]} {
+    set build_name $::env(OPT22_BUILD)
+    if {![regexp {^opt22_ab_[A-Za-z0-9]+$} $build_name] || $mhz != 125} {
+        error "Expected an opt22 AB build ID at 125 MHz"
+    }
+    set hls_name [format "hls_%s_rtap" $build_name]
+    set gate_hls hls_gate64_8qb_05
+    set spatial_hls hls_spatial64
+    puts "OPT22_IP gate=$gate_hls fastconv=$hls_name spatial=$spatial_hls"
+} elseif {[info exists ::env(MOBILENET_EXTRA_LINE_FUSION)] && $::env(MOBILENET_EXTRA_LINE_FUSION) eq "1"} {
     set hls_name hls_fastconv_fused_rtap
     set gate_hls hls_gate64_8qb_05
     set spatial_hls hls_spatial64

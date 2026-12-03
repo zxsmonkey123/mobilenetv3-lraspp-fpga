@@ -2,7 +2,7 @@
 #include "line_layout.h"
 #include "maskpost.h"
 #include "inference.h"
-#include "program.h"
+#include "../../release/mobilenetv3-ax7021b-opt22-ab/model/program.h"
 #include "rgb_lut.h"
 
 #include <cstdio>
@@ -83,6 +83,7 @@ static bool check_stem(const char *rgb_path, const std::vector<uint8_t> &weight,
     for (unsigned i=0;i<dw.size();++i) coeff[STEM_DW_WEIGHT_WORDS+i]=dw[i];
     for (unsigned i=0;i<dw_quant.size();++i) quant[STEM_DW_QUANT_WORDS+i]=dw_quant[i];
     const unsigned mirror_base=23040;
+    // Exercise packed RGB through the production loader both with and without the op 2 mirror.
     const unsigned mirror_words=tensor_bytes(&ops[2])/8;
     for (unsigned mirror=0;mirror<2;++mirror) {
         output.assign(200000,0);

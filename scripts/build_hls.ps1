@@ -1,18 +1,20 @@
-param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
+param([Parameter(Mandatory)][ValidatePattern('^opt22_ab_[A-Za-z0-9]+$')][string]$BuildId,[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.7' }
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.8' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'
-$env:MOBILENET_HLS_PROJECT='hls_fastconv_fused'
+$denseProject = "hls_$BuildId"
+$wrappedProject = $denseProject + '_rtap'
+$env:MOBILENET_HLS_PROJECT=$denseProject
 $env:MOBILENET_GATE_LANES='8'
 $env:MOBILENET_GATE_POOL_SERIAL='1'
 $env:MOBILENET_GATE_BURST='1'
 $env:PYTHON=$Python
-$env:MOBILENET_LINE_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
-$env:MOBILENET_LINE_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'
-foreach ($inputFile in @($env:MOBILENET_LINE_WEIGHTS, $env:MOBILENET_LINE_TRACE)) {
+$env:OPT21_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
+$env:OPT21_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'
+foreach ($inputFile in @($env:OPT21_WEIGHTS, $env:OPT21_TRACE)) {
     if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing HLS vector: $inputFile" }
 }
 $hls=Join-Path $VivadoRoot 'bin/vivado_hls.bat'
@@ -24,12 +26,12 @@ try {
     if ($GateOnly) {
         $projects=[ordered]@{build_gate='hls_gate64_8qb_05'}
     } elseif ($FastconvOnly) {
-        $projects=[ordered]@{build_dense='hls_fastconv_fused'}
+        $projects=[ordered]@{build_dense=$denseProject}
     } else {
-        $projects=[ordered]@{build_post='hls_post'; build_gate='hls_gate64_8qb_05'; build_spatial='hls_spatial64'; build_dense='hls_fastconv_fused'}
+        $projects=[ordered]@{build_post='hls_post'; build_gate='hls_gate64_8qb_05'; build_spatial='hls_spatial64'; build_dense=$denseProject}
     }
-    if ($projects.Contains('build_dense') -and (Test-Path -LiteralPath 'fpga/build/hls_fastconv_fused_rtap')) {
-        throw 'Existing v1.7 fastconv IP: fpga/build/hls_fastconv_fused_rtap'
+    if ($projects.Contains('build_dense') -and (Test-Path -LiteralPath "fpga/build/$wrappedProject")) {
+        throw "Existing fastconv IP: fpga/build/$wrappedProject"
     }
     foreach ($entry in $projects.GetEnumerator()) {
         $project=$entry.Value
@@ -42,7 +44,7 @@ try {
         if ($status -and (!(Test-Path -LiteralPath $pack) -or !(Select-String -Quiet -SimpleMatch 'bad lexical cast' -LiteralPath $log))) { throw "HLS failed. See $log" }
         if (!(Test-Path -LiteralPath $pack)) { throw "HLS did not export an IP. See $log" }
         if ($entry.Key -eq 'build_dense') {
-            $wrapped="$root/fpga/build/hls_fastconv_fused_rtap/solution/impl"
+            $wrapped="$root/fpga/build/$wrappedProject/solution/impl"
             New-Item -ItemType Directory -Force $wrapped | Out-Null
             Copy-Item -Recurse -LiteralPath $ip -Destination $wrapped
             $ip=Join-Path $wrapped 'ip'
@@ -83,6 +85,8 @@ try {
             } finally { Pop-Location }
         }
     }
+    if ($projects.Contains('build_dense')) {
+        & $Python -B tools/opt22_release.py record-ip $BuildId
+        if ($LASTEXITCODE) { throw 'Failed to record opt22 HLS provenance' }
+    }
 } finally { Pop-Location }
-
-
