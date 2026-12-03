@@ -2,29 +2,34 @@
 
 This project deploys INT8 MobileNetV3-Small + LR-ASPP for four-class BDD100K semantic segmentation on the ALINX AX7021B. Version 1.8 overlaps RGB reads with stem window assembly and sustains 30.183 FPS at 125 MHz in the board benchmark. The release includes the tested bitstream, ARM firmware, frozen model and a synthetic smoke test.
 
-面向 AX7021B（XC7Z020）的四类 BDD100K INT8 语义分割。v1.8 保留 op 2→3、10→11、13→14 和 18→19 四组融合，在首层重叠执行 RGB 读入与双像素组窗，并将激活直接送入深度卷积行缓冲。v1.8 沿用 v1.7 的 ARM 固件、64 位 SE 门控和冻结 INT8 模型，通过异步 maskpost 将掩膜写回与下一帧卷积重叠。
+v1.8 部署在 ALINX AX7021B 上，用 INT8（8 位整数）模型把道路图像分成其他、道路、车辆和行人四类。首层一边从板端内存读入 RGB 像素，一边为卷积组窗，卷积结果随后直接送入下一层的行缓冲。
 
-| 指标 | v1.8 |
-|---|---:|
-| PL 时钟 | 125 MHz |
-| 60.033805 s 完成 1,812 帧 | **30.183 FPS** |
-| 墙钟每帧 | 33.131 ms |
-| 出帧间隔 P95 | 33.134 ms |
-| 单帧延迟 P95 | 38.213 ms |
-| BDD100K val 1,000 张 C 定点 INT8 mIoU | 76.1048% |
-| 行人 IoU | 34.5810% |
-| 首图 | 113/113 节点逐字节一致 |
-| 独立复签 WNS / WHS | +0.007 / +0.011 ns |
-| 关键 DRC | 0 |
-| LUT | 47,134 / 53,200 (88.60%) |
-| FF | 38,480 / 106,400 (36.17%) |
-| BRAM Tile | 131.5 / 140 (93.93%) |
-| DSP | 214 / 220 (97.27%) |
-| Slice | 13,294 / 13,300 (99.95%) |
+## v1.8 指标速览
 
-v1.8 已接近 XC7Z020 的物理上限。Slice 占用 99.95%，独立复签 WNS 为 +0.007 ns、WHS 为 +0.011 ns，适合作为冻结部署版本。修改硬件逻辑后容易遇到布线拥塞或时序违例，需重新进行布局布线与时序签核。 [资源报告](evidence/v1.8/final_utilization.rpt) · [时序收敛方法](docs/build.md#时序边界与物理极限说明)
+下表的 P50 为中位数，P95 为 95% 的样本不超过的数值。图像和张量尺寸按「高 × 宽 × 通道」书写。
 
-计时从已缩放 RGB 在 DDR 就绪到掩膜写回 DDR，含末帧排空。 [板测记录](docs/benchmarks.md) · [签核记录](evidence/v1.8/signoff_pass.txt)
+| 分类 | 指标 | v1.8 实测或配置 |
+|---|---|---|
+| [运行环境](evidence/v1.8/manifest.json) | 板卡、FPGA、逻辑时钟 | ALINX AX7021B，XC7Z020（xc7z020clg484-2），125 MHz |
+| | 模型、输入与输出 | MobileNetV3-Small + LR-ASPP，INT8。输入 320 × 576 × 3 RGB，输出 40 × 72 × 4 类别分数（logits），最终掩膜为 320 × 576 |
+| [实板速度](evidence/v1.8/long/performance.json) | 持续处理速度 | **30.183 FPS**（帧/秒），比 30 FPS 目标高 **0.183 FPS** |
+| | 长测规模 | 60.033805 秒完成 1,812 帧 |
+| | 长测平均每帧占用时间 | 33.131 ms，计入最后一帧排空 |
+| | 相邻两次出帧间隔（P50 / P95） | 33.130 / 33.134 ms |
+| | 单张图处理延迟（P50 / P95） | 38.209 / 38.213 ms |
+| [分割准确度](evidence/v1.4/reference/int8_metrics.json) | 主机 C 定点 INT8，BDD100K 验证集 1,000 张 | 四类平均交并比（mIoU）**76.1048%** |
+| | 各类别交并比（IoU） | 其他 95.2900%，道路 91.2830%，车辆 83.2651%，行人 34.5810% |
+| [实板结果校验](evidence/v1.8/README.md) | 首图与两轮批测 | [首图 113/113 个中间节点](evidence/v1.8/smoke/performance.json)逐字节一致；两轮各 100 张的类别分数和掩膜均逐字节一致。[第一轮](evidence/v1.8/batch_01/performance.json) · [第二轮](evidence/v1.8/batch_02/performance.json) |
+| | 长测 | 零丢帧、零乱序；最后一帧的类别分数和掩膜从板端内存读回后，与参考结果逐字节一致。[长测记录](evidence/v1.8/long/performance.json) |
+| | 驻留更换模型 | 更换模型和换回发布模型后，首图均通过逐字节校验。[更换记录](evidence/v1.8/reload_perturbed/performance.json) · [换回记录](evidence/v1.8/reload_frozen/performance.json) |
+| [时序检查](evidence/v1.8/signoff_pass.txt) | 125 MHz 独立复签 | 建立时间裕量（WNS）+0.007 ns，保持时间裕量（WHS）+0.011 ns，关键设计规则问题（DRC）0 项 |
+| [FPGA 资源](evidence/v1.8/final_utilization.rpt) | 查找表（LUT） | 47,134 / 53,200（88.60%） |
+| | 触发器（FF） | 38,480 / 106,400（36.17%） |
+| | 片上块存储（BRAM Tile） | 131.5 / 140（93.93%） |
+| | 专用乘加单元（DSP） | 214 / 220（97.27%） |
+| | 逻辑切片（Slice） | 13,294 / 13,300（99.95%） |
+
+长测计时覆盖已缩放的 RGB 图像在板端内存就绪到掩膜写回。v1.8 已接近 XC7Z020 的物理上限，适合作为冻结部署版本。修改硬件逻辑后需重新布局布线并签核。 [同板对照与统计口径](docs/benchmarks.md#v18-验收数据) · [时序收敛方法](docs/build.md#时序边界与物理极限说明)
 
 ## 快速上板
 
