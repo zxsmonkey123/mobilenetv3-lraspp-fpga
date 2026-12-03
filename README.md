@@ -36,12 +36,7 @@ python tools/run_board.py --verify-package
 python tools/run_board.py --mode smoke --port COM5 --out runs/smoke-v1.8
 ~~~
 
-按实际连接选择串口，每次运行使用新输出目录。若 SDK 安装在其他位置，用 `--xsct` 指定 `xsct.bat`。回退时将 v1.7 ZIP 解压到同一目录，通过 JTAG 完整加载。 [v1.7 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v1.7)
-
-~~~powershell
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.7 --verify-package
-python tools/run_board.py --package release/mobilenetv3-ax7021b-v1.7 --mode smoke --port COM5 --out runs/smoke-v1.7-rollback
-~~~
+按实际连接选择串口，每次运行使用新输出目录。若 SDK 安装在其他位置，用 `--xsct` 指定 `xsct.bat`。
 
 ## 获取与整理 BDD100K 数据集
 
