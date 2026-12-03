@@ -1,0 +1,53 @@
+{
+  "version": "v1.6",
+  "firmware": "v1.6",
+  "board": "ALINX AX7021B",
+  "part": "xc7z020clg484-2",
+  "toolchain": "Vivado / Vivado HLS / SDK 2018.3",
+  "pl_clock_mhz": 125,
+  "default_schedule": 2,
+  "input_rgb_hwc": [
+    320,
+    576,
+    3
+  ],
+  "output_logits_hwc": [
+    40,
+    72,
+    4
+  ],
+  "classes": [
+    "Other",
+    "Road",
+    "Vehicle",
+    "Pedestrian"
+  ],
+  "benchmark_boundary": "resized RGB ready in board DDR to mask ready in board DDR",
+  "bundled_smoke": "Synthetic RGB with frozen C integer reference",
+  "sha256": {
+    "acceptance.txt": "0f23a8a35ceac8c607d3581140b25449f84b683d10e67ba1709d0caa584ae756",
+    "mobilenet.elf": "2aa47a1c4aacba1ea7f50680cbd18fc15a38ebac9be5c36a3692eda04e80b20d",
+    "model/framework_parameters.npz": "8dfaae93004e568c88e4cd661eef9883365d9be534016c067aacd014b5d7aa18",
+    "model/graph.json": "ef0c2ba4a02deedaa7d499ca701b391a71806f6a0c2e552655be4806dd08289f",
+    "model/program.bin": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c",
+    "model/program.h": "8f9303fb6fd74151fbf769e9a5eb80cc0affec08010b5b439a9b282fd84e9950",
+    "model/rgb_lut.h": "dc340cb6c7642be2c4ac128761c928040e0b351199eca249c38c38a4acbaabe2",
+    "model/weights.bin": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
+    "ps7_init.tcl": "a5b95b661318dc1e60d3cf5486e0434e075afa4ec888b1b95045fe536b5021c5",
+    "QUICKSTART.txt": "f9988f9388f47e3ac057e925cec5286b9fa3c0088260854aaaed41cc892f7a5b",
+    "signoff_pass.txt": "249b55f839e6ac2c23e6017351e5a40624a91cf683dbf868dabc9cb66a4efb43",
+    "smoke_test/expected_logits.bin": "dc60e8e39dafd65b80a1eebbfdaddf3790f31c74c6261c9854b41876aa80f362",
+    "smoke_test/expected_mask.bin": "eb204221e0e4bd87baf25aab76491aa629f74004567908978b7d7d7ebe5ac30d",
+    "smoke_test/fixed_trace.bin": "8b0dd19e9884976b2b52f4f3735ba7522bff45f3c1377dcaac4906f7ccc2bd4c",
+    "smoke_test/int8_metrics.json": "374c3c9614e7fbf515cd260a4a43e6233c4f0d6bac3e5219f3df3675f7d20518",
+    "smoke_test/sample_rgb.bin": "326f3e41927691452b86d1107e502a48553711eb0bc4a2511ea2d1c0d526e9e6",
+    "smoke_test/samples.json": "66c73a34630d33f76144b8cfb8d7290c9127aacadbc70a465ade19816fb8ee46",
+    "smoke_test/trace_layout.json": "14fa1f5d904002790a0177bbcb6adf0f2f8e851a5b93891d3ab925fe9e195c01",
+    "system.bit": "48cc7262b26bd79e8b1fa0defa4e38a62512e445b8c307e3f40c866e4eba56cb",
+    "system.hdf": "384db21d4e7eb4eb30498775ce09b6c0c12c5de19e8a6c66e733da5a9df5c4ac"
+  },
+  "default_line_fused": true,
+  "dynamic_activation_lut": true,
+  "stem_line_fusion": true,
+  "model_checkpoint_sha256": "5313fe457c23aaf487b8dc4e700aed3e25759ea2a9a1a88f722b8c7fda2fab41"
+}

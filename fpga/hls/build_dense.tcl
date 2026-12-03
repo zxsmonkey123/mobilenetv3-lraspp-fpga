@@ -11,7 +11,11 @@ set_top fastconv
 set flags "-DMOBILENET_FUSE_LUT -DMOBILENET_SEPARATE_DW_RQ -DMOBILENET_REGISTER_POINTWISE -DMOBILENET_RGB_STEM -DMOBILENET_DW_PARITY -DMOBILENET_DW_WRITER -DMOBILENET_DW_PIPELINED_RQ -DMOBILENET_REGISTER_PRODUCT -DMOBILENET_REGISTER_PRODUCT_OUTPUT"
 add_files [file join $here fastconv_dense_slim.cpp] -cflags $flags
 add_files -tb [file join $here maskpost.cpp]
-set tb_flags "$flags -I[file join $root board]"
+set tb_flags $flags
+if {[info exists ::env(MOBILENET_VECTOR_PACKAGE)]} {
+    append tb_flags " -I\"[file normalize $::env(MOBILENET_VECTOR_PACKAGE)]\""
+}
+append tb_flags " -I[file join $root board]"
 if {$action in {cosim cosim_retimed}} {append tb_flags " -DMOBILENET_STEM_COSIM"}
 add_files -tb [file join $here test_dynamic_vectors.cpp] -cflags $tb_flags
 open_solution -reset solution

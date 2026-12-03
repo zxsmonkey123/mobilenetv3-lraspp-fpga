@@ -1,10 +1,13 @@
-param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package)
+param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.3' }
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.6' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'
+$env:MOBILENET_GATE_LANES='8'
+$env:MOBILENET_GATE_POOL_SERIAL='1'
+$env:MOBILENET_GATE_BURST='1'
 $env:PYTHON=$Python
 $env:MOBILENET_VECTOR_PACKAGE=Join-Path $packageRoot 'model'
 $env:MOBILENET_VECTOR_REFERENCE=Join-Path $packageRoot 'smoke_test'
@@ -14,10 +17,15 @@ $vivado=Join-Path $VivadoRoot 'bin/vivado.bat'
 Push-Location -LiteralPath $root
 try {
     New-Item -ItemType Directory -Force 'fpga/build','runs/hls' | Out-Null
-    $projects=[ordered]@{build_post='hls_post'; build_gate32='hls_gate32'; build_spatial='hls_spatial64'; build_dense='hls_fusedrom_dense_packed'}
-    if (Test-Path 'fpga/build/hls_fusedrom_dense_packed_rtap') { throw 'Use a fresh fpga/build directory' }
+    if ($GateOnly) {
+        $projects=[ordered]@{build_gate='hls_gate64_8qb_05'}
+    } else {
+        if (Test-Path 'fpga/build/hls_fusedrom_dense_packed_rtap') { throw 'Use a fresh fpga/build directory' }
+        $projects=[ordered]@{build_post='hls_post'; build_gate='hls_gate64_8qb_05'; build_spatial='hls_spatial64'; build_dense='hls_fusedrom_dense_packed'}
+    }
     foreach ($entry in $projects.GetEnumerator()) {
         $project=$entry.Value
+        if (Test-Path -LiteralPath "fpga/build/$project") { throw "Existing HLS project: $project" }
         $log="$root/runs/hls/$project.log"
         & $hls -f "fpga/hls/$($entry.Key).tcl" *> $log
         $status=$LASTEXITCODE
@@ -43,6 +51,16 @@ try {
             $expected=(Select-String -LiteralPath 'board/xfastconv_hw.h' -Pattern $pattern).Line -join [Environment]::NewLine
             $actual=(Select-String -LiteralPath $header -Pattern $pattern).Line -join [Environment]::NewLine
             if (!$expected -or $actual -cne $expected) { throw 'fastconv register interface differs from firmware' }
+        }
+        if ($entry.Key -eq 'build_gate') {
+            $pattern='^\s*#define\s+XCHANNELGATE_CONTROL_'
+            $header="$ip/drivers/channelgate_v1_0/src/xchannelgate_hw.h"
+            $expected=(Select-String -LiteralPath 'board/xchannelgate_hw.h' -Pattern $pattern).Line -join [Environment]::NewLine
+            $actual=(Select-String -LiteralPath $header -Pattern $pattern).Line -join [Environment]::NewLine
+            if (!$expected -or $actual -cne $expected) { throw 'channelgate register interface differs from firmware' }
+            if (!(Select-String -Quiet -LiteralPath "$ip/hdl/verilog/channelgate.v" -Pattern 'C_M_AXI_GMEM_DATA_WIDTH\s*=\s*64;')) {
+                throw 'channelgate AXI master is not 64 bits wide'
+            }
         }
         if ($entry.Key -eq 'build_dense' -or !(Test-Path -LiteralPath "$ip/component.xml")) {
             Push-Location -LiteralPath $ip

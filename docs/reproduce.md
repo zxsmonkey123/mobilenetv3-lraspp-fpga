@@ -1,6 +1,6 @@
 # 复现板测
 
-v1.5 交付包使用重新签核的 bitstream 和更新后的 ELF，沿用 v1.4 的 INT8 权重。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+v1.6 交付包使用 64 位门控和配套 ARM 固件，采用 v1.5 的 INT8 模型。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 `README.md` 中的命令。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
@@ -9,7 +9,7 @@ v1.5 交付包使用重新签核的 bitstream 和更新后的 ELF，沿用 v1.4 
 ~~~powershell
 $python = 'python'
 $port = 'COM5'
-$package = 'release/mobilenetv3-ax7021b-v1.5'
+$package = 'release/mobilenetv3-ax7021b-v1.6'
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
     & $python tools/run_board.py --package $package --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
@@ -21,4 +21,4 @@ foreach ($mode in 'smoke','batch','long') {
 
 外部用户按 BDD100K 的获取方式准备数据，并按模型文档重新生成同规格参考。单图合成验证可直接使用 Release。
 
-`evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。板测结果见 [v1.5 验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
+`evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。`evidence/v1.6/` 保存当前包的签核和同板 A/B 结果。板测口径见 [v1.6 验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。

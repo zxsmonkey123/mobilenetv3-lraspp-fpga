@@ -1,0 +1,4 @@
+WNS_ns=0.023
+WHS_ns=0.050
+critical_drc=0
+DSP=213

@@ -47,3 +47,10 @@ if {[info exists experiment] && [regexp {^a3fault_[0-9]+_[0-9]+_[0-9]+$} $experi
 if {[info exists experiment] && $experiment eq "a3f01"} {set spatial_hls hls_spatial64}
 if {[info exists experiment] && $experiment eq "a3z01"} {set spatial_hls hls_spatial64}
 if {[info exists experiment] && $experiment eq "a4d01"} {set spatial_hls hls_spatial64}
+if {[info exists ::env(MOBILENET_GATE64_BURST)] && $::env(MOBILENET_GATE64_BURST) eq "1"} {
+    set gate_hls hls_gate64_8qb_05
+    set build_name [format "ax7021b_gate64_%s" $mhz]
+    puts "GATE64_IP gate=$gate_hls fastconv=$hls_name spatial=$spatial_hls"
+} elseif {$gate_hls eq "hls_gate32"} {
+    error "The 32-bit gate requires the matching firmware and sources from v1.5. Use scripts/build_release_fpga.ps1 for v1.6."
+}

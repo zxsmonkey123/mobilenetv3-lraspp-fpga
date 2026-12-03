@@ -345,7 +345,7 @@ int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_GATES_V_DATA,(uintptr_t)gates);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_OUTPUT_V_DATA,(uintptr_t)dst);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_PIXELS_DATA,a->h*a->w);
-    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/4);
+    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/8);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_POOL_DATA,b==NULL);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZA_DATA,a->zero);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZB_DATA,b ? b->zero : 0);

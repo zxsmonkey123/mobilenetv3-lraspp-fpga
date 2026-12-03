@@ -1,4 +1,19 @@
-# v1.5 验收数据
+# v1.6 验收数据
+
+v1.6 将 SE 门控从 32 位改为 64 位、8 lane 连续 burst。两组融合均开启。125 MHz 独立复签 WNS +0.023 ns、WHS +0.050 ns、关键 DRC 0。整板使用 46,144 LUT、37,667 FF、131.5 BRAM Tile 和 213 DSP。 [独立复签](../evidence/v1.6/signoff_pass.txt) · [资源报告](../evidence/v1.6/final_utilization.rpt) · [门控 C/RTL](../evidence/v1.6/gate_cosim_excerpt.log)
+
+| 同板 A/B | v1.5 | v1.6 |
+|---|---:|---:|
+| 门控批测均值 | 3.828 ms | 2.024 ms |
+| 长测墙钟 / 完成帧 | 60.021436 s / 1,600 | 60.025736 s / 1,681 |
+| 持续吞吐 | 26.657 FPS | **28.005 FPS** |
+| 墙钟每帧 | 37.513 ms | **35.708 ms** |
+| 出帧间隔 P50 / P95 | 37.512 / 37.519 ms | 35.707 / 35.714 ms |
+| 单帧延迟 P50 / P95 | 44.615 / 44.625 ms | 42.795 / 42.804 ms |
+
+两组使用相同的模型、输入序列和异步调度。v1.6 首图 113 个节点和两轮独立重载的固定 100 张 logits、掩膜逐字节一致。长测含末帧排空，零丢帧、零乱序，末帧 DDR 回读一致。 [v1.5 对照](../evidence/v1.6/baseline_long/performance.json) · [v1.6 长测](../evidence/v1.6/long/performance.json) · [首图](../evidence/v1.6/smoke/performance.json) · [批测一](../evidence/v1.6/batch_01/performance.json) · [批测二](../evidence/v1.6/batch_02/performance.json)
+
+## v1.5 验收数据
 
 v1.5 更新空间算子复位接线、ARM 算子派发及缓存交接，并保留 v1.4 重训模型。125 MHz 独立复签 WNS +0.126 ns、WHS +0.027 ns、关键 DRC 0、DSP 207/220。发布宏下的 fastconv 源码与已验收卷积 IP 等价。新一轮 fastconv C 仿真长时间未退出，整板重建沿用该 IP。 [复签记录](../evidence/v1.5/signoff_pass.txt) · [IP 等价核对](../evidence/v1.5/ip_equivalence.log)
 

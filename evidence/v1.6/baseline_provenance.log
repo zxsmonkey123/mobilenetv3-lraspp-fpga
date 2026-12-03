@@ -1,0 +1,11 @@
+release\mobilenetv3-ax7021b-v1.5\manifest.json
+release\mobilenetv3-ax7021b-v1.5\SHA256SUMS.txt
+release\mobilenetv3-ax7021b-v1.5\system.bit
+release\mobilenetv3-ax7021b-v1.5\mobilenet.elf
+release\mobilenetv3-ax7021b-v1.5\model\weights.bin
+release\mobilenetv3-ax7021b-v1.5\model\program.bin
+[redacted]/samples.json
+[redacted]/sample_rgb.bin
+hls_fusedrom_dense_packed_rtap 134 v1.5 IP files matched
+hls_post 41 v1.5 IP files matched
+hls_spatial64 41 v1.5 IP files matched

@@ -1,0 +1,67 @@
+PASS op 4 POOL 16 bytes
+PASS op 8 MUL 184320 bytes
+PASS op 21 POOL 96 bytes
+PASS op 25 MUL 69120 bytes
+PASS op 31 POOL 240 bytes
+PASS op 35 MUL 172800 bytes
+PASS op 42 POOL 240 bytes
+PASS op 46 MUL 172800 bytes
+PASS op 53 POOL 120 bytes
+PASS op 57 MUL 86400 bytes
+PASS op 63 POOL 144 bytes
+PASS op 67 MUL 103680 bytes
+PASS op 74 POOL 288 bytes
+PASS op 78 MUL 207360 bytes
+PASS op 84 POOL 288 bytes
+PASS op 88 MUL 207360 bytes
+PASS op 95 POOL 288 bytes
+PASS op 99 MUL 207360 bytes
+PASS op 105 POOL 288 bytes
+PASS op 108 MUL 92160 bytes
+GATE_TRACE_PASS 20
+GATE_RTL_PASS one-word bank revisit and repeated calls
+PASS op 4 POOL 16 bytes
+PASS op 8 MUL 184320 bytes
+PASS op 21 POOL 96 bytes
+PASS op 25 MUL 69120 bytes
+PASS op 31 POOL 240 bytes
+PASS op 35 MUL 172800 bytes
+PASS op 42 POOL 240 bytes
+PASS op 46 MUL 172800 bytes
+PASS op 53 POOL 120 bytes
+PASS op 57 MUL 86400 bytes
+PASS op 63 POOL 144 bytes
+PASS op 67 MUL 103680 bytes
+PASS op 74 POOL 288 bytes
+PASS op 78 MUL 207360 bytes
+PASS op 84 POOL 288 bytes
+PASS op 88 MUL 207360 bytes
+PASS op 95 POOL 288 bytes
+PASS op 99 MUL 207360 bytes
+PASS op 105 POOL 288 bytes
+PASS op 108 MUL 92160 bytes
+GATE_TRACE_PASS 20
+GATE_RTL_PASS one-word bank revisit and repeated calls
+PASS op 4 POOL 16 bytes
+PASS op 8 MUL 184320 bytes
+PASS op 21 POOL 96 bytes
+PASS op 25 MUL 69120 bytes
+PASS op 31 POOL 240 bytes
+PASS op 35 MUL 172800 bytes
+PASS op 42 POOL 240 bytes
+PASS op 46 MUL 172800 bytes
+PASS op 53 POOL 120 bytes
+PASS op 57 MUL 86400 bytes
+PASS op 63 POOL 144 bytes
+PASS op 67 MUL 103680 bytes
+PASS op 74 POOL 288 bytes
+PASS op 78 MUL 207360 bytes
+PASS op 84 POOL 288 bytes
+PASS op 88 MUL 207360 bytes
+PASS op 95 POOL 288 bytes
+PASS op 99 MUL 207360 bytes
+PASS op 105 POOL 288 bytes
+PASS op 108 MUL 92160 bytes
+GATE_TRACE_PASS 20
+GATE_RTL_PASS one-word bank revisit and repeated calls
+INFO: [COSIM 212-1000] *** C/RTL co-simulation finished: PASS ***

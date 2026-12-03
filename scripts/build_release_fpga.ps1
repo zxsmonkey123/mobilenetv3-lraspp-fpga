@@ -1,7 +1,7 @@
 param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3')
 $ErrorActionPreference='Stop'
 $env:FPGA_VARIANT='post_fusedrom'
-$env:MOBILENET_GATE32='1'
+$env:MOBILENET_GATE64_BURST='1'
 $env:MOBILENET_CONV_PHASES='0'
 $env:MOBILENET_CONV_DIAG='0'
 $env:MOBILENET_CONV_EXPERIMENT='a3dense_packed'
