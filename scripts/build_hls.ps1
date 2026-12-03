@@ -1,20 +1,20 @@
-param([Parameter(Mandatory)][ValidatePattern('^opt22_ab_[A-Za-z0-9]+$')][string]$BuildId,[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
+param([ValidatePattern('^v18_[A-Za-z0-9_]+$')][string]$BuildId='v18_pipelined_stem',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.8' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'
-$denseProject = "hls_$BuildId"
+$denseProject = "hls_fastconv_$BuildId"
 $wrappedProject = $denseProject + '_rtap'
 $env:MOBILENET_HLS_PROJECT=$denseProject
 $env:MOBILENET_GATE_LANES='8'
 $env:MOBILENET_GATE_POOL_SERIAL='1'
 $env:MOBILENET_GATE_BURST='1'
 $env:PYTHON=$Python
-$env:OPT21_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
-$env:OPT21_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'
-foreach ($inputFile in @($env:OPT21_WEIGHTS, $env:OPT21_TRACE)) {
+$env:MOBILENET_FROZEN_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
+$env:MOBILENET_FROZEN_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'
+foreach ($inputFile in @($env:MOBILENET_FROZEN_WEIGHTS, $env:MOBILENET_FROZEN_TRACE)) {
     if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing HLS vector: $inputFile" }
 }
 $hls=Join-Path $VivadoRoot 'bin/vivado_hls.bat'
@@ -86,7 +86,7 @@ try {
         }
     }
     if ($projects.Contains('build_dense')) {
-        & $Python -B tools/opt22_release.py record-ip $BuildId
-        if ($LASTEXITCODE) { throw 'Failed to record opt22 HLS provenance' }
+        & $Python -B tools/package_release.py record-ip $BuildId
+        if ($LASTEXITCODE) { throw 'Failed to record HLS provenance' }
     }
 } finally { Pop-Location }

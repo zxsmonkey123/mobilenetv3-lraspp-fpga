@@ -1,4 +1,4 @@
-"""Bind opt22 AB build inputs to the tested artifacts and validate a release run."""
+"""Bind pipelined stem build inputs to the tested artifacts and validate a release run."""
 import argparse
 import hashlib
 import json
@@ -50,12 +50,12 @@ def rtl_hashes(folder):
 
 
 def fastconv(build_id):
-    return BUILD / f"hls_{build_id}_rtap/solution/impl/ip/hdl/verilog"
+    return BUILD / f"hls_fastconv_{build_id}_rtap/solution/impl/ip/hdl/verilog"
 
 
 def ip_record(build_id):
     ip = fastconv(build_id)
-    return (ip.parent.parent / "opt22_ip.json",
+    return (ip.parent.parent / "ip_provenance.json",
             {"sources": source_hashes(), "rtl": rtl_hashes(ip)})
 
 
@@ -108,12 +108,12 @@ def verify_cosim(build_id):
 def board_gate(package, run, reload_run):
     manifest = read(package / "manifest.json")
     sha = manifest["sha256"]
-    require(manifest["version"] in ("v1.8", "opt22-ab"), "Wrong release package")
+    require(manifest["version"] == "v1.8", "Wrong release package")
     for filename, expected in sha.items():
         require(digest(package / filename) == expected, f"Package hash differs: {filename}")
     signoff(package)
-    cases = [(run, "opt22_ab_smoke", "smoke"), (run, "fixed100_01", "batch"),
-             (run, "fixed100_02", "batch"), (run, "opt22_ab_long", "long"),
+    cases = [(run, "candidate_smoke", "smoke"), (run, "fixed100_01", "batch"),
+             (run, "fixed100_02", "batch"), (run, "candidate_long", "long"),
              (reload_run, "resident_smoke", "smoke"), (reload_run, "reload_perturbed", "smoke"),
              (reload_run, "reload_frozen", "smoke")]
     batch_inputs = set()
@@ -176,7 +176,7 @@ def main():
         board_gate(Path(args.target), *args.evidence)
         return
     build_id = args.target
-    require(re.fullmatch(r"opt22_ab_[A-Za-z0-9]+", build_id), "Invalid opt22 AB build ID")
+    require(re.fullmatch(r"v18_[A-Za-z0-9_]+", build_id), "Invalid v1.8 build ID")
     build = BUILD / build_id
     if args.action == "record-ip":
         path, record = ip_record(build_id)
@@ -189,7 +189,7 @@ def main():
                     "HDF embeds a different bitstream")
             with (build / "ps7_init.tcl").open("xb") as init:
                 init.write(hdf.read("ps7_init.tcl"))
-        write_new(build / "opt22_build.json", build_receipt(build_id))
+        write_new(build / "build_provenance.json", build_receipt(build_id))
     elif args.action == "record-cosim":
         log = build / "stem_cosim.log"
         sim = BUILD / f"{build_id}_stem/solution/sim/verilog"
@@ -197,7 +197,7 @@ def main():
             "sources": source_hashes(), "log": digest(log), "rtl": rtl_hashes(sim)})
         verify_cosim(build_id)
     else:
-        require(read(build / "opt22_build.json") == build_receipt(build_id), "Build provenance mismatch")
+        require(read(build / "build_provenance.json") == build_receipt(build_id), "Build provenance mismatch")
         verify_cosim(build_id)
 
 

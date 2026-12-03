@@ -16,7 +16,13 @@ This project deploys INT8 MobileNetV3-Small + LR-ASPP for four-class BDD100K sem
 | 首图 | 113/113 节点逐字节一致 |
 | 独立复签 WNS / WHS | +0.007 / +0.011 ns |
 | 关键 DRC | 0 |
-| DSP | 214/220 |
+| LUT | 47,134 / 53,200 (88.60%) |
+| FF | 38,480 / 106,400 (36.17%) |
+| BRAM Tile | 131.5 / 140 (93.93%) |
+| DSP | 214 / 220 (97.27%) |
+| Slice | 13,294 / 13,300 (99.95%) |
+
+v1.8 已接近 XC7Z020 的物理上限。Slice 占用 99.95%，独立复签 WNS 为 +0.007 ns、WHS 为 +0.011 ns，适合作为冻结部署版本。修改硬件逻辑后容易遇到布线拥塞或时序违例，需重新进行布局布线与时序签核。 [资源报告](evidence/v1.8/final_utilization.rpt) · [时序收敛方法](docs/build.md#时序边界与物理极限说明)
 
 计时从已缩放 RGB 在 DDR 就绪到掩膜写回 DDR，含末帧排空。 [板测记录](docs/benchmarks.md) · [签核记录](evidence/v1.8/signoff_pass.txt)
 

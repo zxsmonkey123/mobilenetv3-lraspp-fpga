@@ -659,17 +659,21 @@ int main(void) {
     if (ops[1].data>header->weight_bytes-1152 || ops[1].quant>header->weight_bytes-256 ||
         ops[2].data<=ops[1].data || (ops[2].data-ops[1].data)%8 ||
         ops[2].data>header->weight_bytes-256 ||
-        ops[3].data>header->weight_bytes-STEM_DW_BYTES || ops[3].quant>header->weight_bytes-256) {
+        ops[3].data>header->weight_bytes-STEM_DW_BYTES || ops[3].quant>header->weight_bytes-256 ||
+        ((ops[2].offset|ops[3].offset)&7U)) {
         xil_printf("FAIL,stem_layout\r\n");return 1;
     }
     if (config[12]>1 || (config[12] &&
-        (ops[14].data-ops[13].data!=3520U || ops[14].quant-ops[13].quant!=2240U ||
+        (ops[14].data-ops[13].data!=LINE13_DW_WEIGHT_BYTES ||
+         ops[14].quant-ops[13].quant!=LINE13_DW_QUANT_BYTES ||
          ((ops[13].offset|ops[14].offset)&7U)))) {
         xil_printf("FAIL,line13_layout\r\n");return 1;
     }
     if (config[13]>1 || (config[13] &&
-        (ops[18].data-ops[17].data!=3840U || ops[19].data-ops[17].data!=4096U ||
-         ops[19].quant-ops[17].quant!=4224U || ops[20].data-ops[17].data!=8064U ||
+        (ops[18].data-ops[17].data!=LINE18_PW_WEIGHT_BYTES ||
+         ops[19].data-ops[17].data!=LINE18_DW_WEIGHT_BYTES ||
+         ops[19].quant-ops[17].quant!=LINE18_DW_QUANT_BYTES ||
+         ops[20].data-ops[17].data!=LINE18_DW_LUT_BYTES ||
          ((ops[18].offset|ops[20].offset)&7U)))) {
         xil_printf("FAIL,line18_layout\r\n");return 1;
     }

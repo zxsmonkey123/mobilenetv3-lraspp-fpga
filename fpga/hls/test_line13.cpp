@@ -38,8 +38,8 @@ static bool verify(const word64 *actual,const unsigned char *expected,unsigned b
 }
 
 int main() {
-    const auto weights=read_file(std::getenv("OPT21_WEIGHTS"));
-    const auto trace=read_file(std::getenv("OPT21_TRACE"));
+    const auto weights=read_file(std::getenv("MOBILENET_FROZEN_WEIGHTS"));
+    const auto trace=read_file(std::getenv("MOBILENET_FROZEN_TRACE"));
     unsigned offsets[OP_COUNT+1]={};
     for (unsigned i=0;i<OP_COUNT;++i) offsets[i+1]=offsets[i]+tensor_bytes(&ops[i]);
     if (trace.size()!=offsets[OP_COUNT] || weights.size()!=WEIGHT_BYTES) return 1;
