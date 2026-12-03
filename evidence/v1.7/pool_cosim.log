@@ -1,0 +1,15 @@
+
+****** xsim v2018.3 (64-bit)
+  **** SW Build 2405991 on Thu Dec  6 23:38:27 MST 2018
+  **** IP Build 2404404 on Fri Dec  7 01:43:56 MST 2018
+    ** Copyright 1986-2018 Xilinx, Inc. All Rights Reserved.
+
+source xsim.dir/test_line18_pool_sim/xsim_script.tcl
+# xsim {test_line18_pool_sim} -autoloadwcfg -runall
+Vivado Simulator 2018.3
+Time resolution is 1 ps
+run -all
+POOL21_PASS 8640 downstream handshakes, 96 bytes match reference
+$finish called at time : 364744 ns : File "[redacted]" Line 43
+exit
+INFO: [Common 17-206] Exiting xsim at Thu Dec  3 13:46:47 2026...

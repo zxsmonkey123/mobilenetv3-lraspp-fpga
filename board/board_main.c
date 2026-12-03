@@ -40,7 +40,9 @@ static XTime layer_time,cache_time,conv_kind_ticks[3];
 static const Op *ops;
 static unsigned op_count;
 static uint8_t resize_lut[4088] __attribute__((aligned(64)));
-static int line_debug, line_fused, stem_fused;
+static int line_debug, line_fused, stem_fused, line13_fused, line18_fused;
+static unsigned line18_counters[2][4];
+static unsigned line13_counters[2][4];
 static unsigned stem_counters[2][4];
 static unsigned line_us[2], line_reads[2], line_writes[2], line_cycles[2];
 #ifdef MOBILENET_PROFILE_POOL_WRITER
@@ -183,7 +185,13 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     const int stem_act=out==&ops[1] && lut_offset;
     const int stem_dw=out==&ops[3];
     const int fused_stem=stem_fused && stem_act;
-    if ((second && line_fused) || (stem_dw && stem_fused)) return 0;
+    const int line13_first=out==&ops[13], line13_second=out==&ops[14];
+    const int fused13=line13_first && line13_fused;
+    const int line18_first=out==&ops[17] && lut_offset, line18_second=out==&ops[19] && lut_offset;
+    const int fused18=line18_first && line18_fused;
+    if (line18_second && line18_fused) return 0;
+    if ((second && line_fused) || (stem_dw && stem_fused) ||
+        (line13_second && line13_fused)) return 0;
     const unsigned slot=second ? 1 : 0;
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
@@ -195,6 +203,8 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #endif
         )
         reg(XFASTCONV_CONTROL_ADDR_OVERLAP_V_DATA,(uintptr_t)(fused_stem ? dst-ops[2].offset+ops[3].offset :
+            fused13 ? dst-ops[13].offset+ops[14].offset :
+            fused18 ? dst-ops[18].offset+ops[20].offset :
             fused && !line_debug ? dst+(ops[11].offset-ops[10].offset) : dst));
     reg(XFASTCONV_CONTROL_ADDR_WEIGHTS_V_DATA,(uintptr_t)(in->kind==INPUT ? stem_weights : weights));
     reg(XFASTCONV_CONTROL_ADDR_QUANT_V_DATA,(uintptr_t)(fused_stem ? stem_quant : quant));
@@ -207,19 +217,24 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     reg(XFASTCONV_CONTROL_ADDR_KERNEL_DATA,out->kernel);
     reg(XFASTCONV_CONTROL_ADDR_STRIDE_DATA,out->stride);
     reg(XFASTCONV_CONTROL_ADDR_PADDING_DATA,out->padding |
-        (fused_stem && line_debug ? (ops[2].offset-ops[3].offset) : 0));
+        (fused_stem && line_debug ? (ops[2].offset-ops[3].offset) :
+         fused13 && line_debug ? (ops[13].offset-ops[14].offset) :
+         fused18 && line_debug ? (ops[18].offset-ops[20].offset) : 0));
     unsigned dilation=out->dilation;
     if (fused) dilation|=0x8000U | (line_debug ? 0x10000U : 0);
+    if (fused18) dilation|=0x88000U | (line_debug ? 0x10000U : 0);
+    if (fused13) dilation|=0x48000U | (line_debug ? 0x10000U : 0);
     if (fused_stem) dilation|=0x28000U | (line_debug ? 0x10000U : 0);
 #ifdef MOBILENET_PROFILE_POOL_WRITER
     const int sample_pool_writer=config[1]==0 && out==&ops[72] && lut_offset;
     const unsigned writer_start=sample_pool_writer ? Xil_In32(base+0xd8) : 0;
 #endif
 #ifdef MOBILENET_POOL_ONE
-    const Op *pooled=fused_stem ? &ops[3] : pool_input(out,lut_offset);
+    const Op *pooled=fused_stem ? &ops[3] : fused18 ? &ops[20] : pool_input(out,lut_offset);
     if (pooled) {
         const unsigned groups=pad8(pooled->c)/8;
-        reg(0xc0,((pooled->h*pooled->w*groups)<<6)|groups | (fused_stem && line_debug ? 1U<<25 : 0));
+        reg(0xc0,((pooled->h*pooled->w*groups)<<6)|groups | (fused_stem && line_debug ? 1U<<25 : 0) |
+            (fused18 && line_debug ? 1U<<26 : 0));
         pool_owner=pooled;
     }
 #endif
@@ -256,7 +271,9 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     reg(XFASTCONV_CONTROL_ADDR_ZP_IN_DATA,in->zero);
     reg(XFASTCONV_CONTROL_ADDR_ZP_OUT_DATA,out->zero);
     reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,out->clip | (fused ?
-        ((unsigned)ops[11].clip<<8) | ((unsigned)ops[11].zero<<16) : 0) | (fused_stem ?
+        ((unsigned)ops[11].clip<<8) | ((unsigned)ops[11].zero<<16) : 0) | (fused13 ?
+        ((unsigned)ops[14].clip<<8) | ((unsigned)ops[14].zero<<16) : 0) | (fused18 ?
+        ((unsigned)ops[19].clip<<8) | ((unsigned)ops[19].zero<<16) | ((unsigned)ops[18].zero<<24) : 0) | (fused_stem ?
         ((unsigned)ops[3].clip<<8) | ((unsigned)ops[3].zero<<16) | ((unsigned)ops[2].zero<<24) : 0));
 #if defined(MOBILENET_FUSE_LUT)
     if (in->kind==INPUT && lut_offset) lut_offset=STEM_PACKED_BYTES/8;
@@ -266,7 +283,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #endif
     unsigned reads=0, writes=0, cycles=0, output_beats=0;
     if (fused_stem && deferred_mask) output_beats=Xil_In32(base+0xe4);
-    if (first || second || stem_act || stem_dw) {
+    if (first || second || stem_act || stem_dw || line13_first || line13_second || line18_first || line18_second) {
         reads=Xil_In32(base+0xd4);
         writes=Xil_In32(base+0xe0)+Xil_In32(base+0xe4);
         cycles=Xil_In32(base+0xdc);
@@ -304,6 +321,20 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #endif
     if (stem_act || stem_dw) {
         unsigned *sample=stem_counters[stem_dw];
+        sample[0]=us(elapsed);
+        sample[1]=(Xil_In32(base+0xdc)-cycles)&0xffffffU;
+        sample[2]=(Xil_In32(base+0xd4)-reads)&0xffffffU;
+        sample[3]=(Xil_In32(base+0xe0)+Xil_In32(base+0xe4)-writes)&0xffffffU;
+    }
+    if (line13_first || line13_second) {
+        unsigned *sample=line13_counters[line13_second];
+        sample[0]=us(elapsed);
+        sample[1]=(Xil_In32(base+0xdc)-cycles)&0xffffffU;
+        sample[2]=(Xil_In32(base+0xd4)-reads)&0xffffffU;
+        sample[3]=(Xil_In32(base+0xe0)+Xil_In32(base+0xe4)-writes)&0xffffffU;
+    }
+    if (line18_first || line18_second) {
+        unsigned *sample=line18_counters[line18_second];
         sample[0]=us(elapsed);
         sample[1]=(Xil_In32(base+0xdc)-cycles)&0xffffffU;
         sample[2]=(Xil_In32(base+0xd4)-reads)&0xffffffU;
@@ -631,6 +662,21 @@ int main(void) {
         ops[3].data>header->weight_bytes-STEM_DW_BYTES || ops[3].quant>header->weight_bytes-256) {
         xil_printf("FAIL,stem_layout\r\n");return 1;
     }
+    if (config[12]>1 || (config[12] &&
+        (ops[14].data-ops[13].data!=3520U || ops[14].quant-ops[13].quant!=2240U ||
+         ((ops[13].offset|ops[14].offset)&7U)))) {
+        xil_printf("FAIL,line13_layout\r\n");return 1;
+    }
+    if (config[13]>1 || (config[13] &&
+        (ops[18].data-ops[17].data!=3840U || ops[19].data-ops[17].data!=4096U ||
+         ops[19].quant-ops[17].quant!=4224U || ops[20].data-ops[17].data!=8064U ||
+         ((ops[18].offset|ops[20].offset)&7U)))) {
+        xil_printf("FAIL,line18_layout\r\n");return 1;
+    }
+    line18_fused=config[13];
+    xil_printf("LINE18_MODE,%d\r\n",line18_fused);
+    line13_fused=config[12];
+    xil_printf("LINE13_MODE,%d\r\n",line13_fused);
     stem_fused=config[11];
     xil_printf("STEM_MODE,%d\r\n",stem_fused);
     prepare_stem_weights();
@@ -676,6 +722,12 @@ int main(void) {
     for (unsigned i=0;i<(stem_fused ? 1U : 2U);++i)
         xil_printf("STEM,%d,%d,%d,%d,%d\r\n",2+i,stem_counters[i][0],stem_counters[i][1],
                    stem_counters[i][2],stem_counters[i][3]);
+    for (unsigned i=0;i<(line13_fused ? 1U : 2U);++i)
+        xil_printf("LINE13,%d,%d,%d,%d,%d\r\n",13+i,line13_counters[i][0],line13_counters[i][1],
+                   line13_counters[i][2],line13_counters[i][3]);
+    for (unsigned i=0;i<(line18_fused ? 1U : 2U);++i)
+        xil_printf("LINE18,%d,%d,%d,%d,%d\r\n",i ? 19 : 18,line18_counters[i][0],line18_counters[i][1],
+                   line18_counters[i][2],line18_counters[i][3]);
     config[4]=MAGIC;
     Xil_DCacheFlushRange((INTPTR)config,64);
     xil_printf("DONE\r\n");

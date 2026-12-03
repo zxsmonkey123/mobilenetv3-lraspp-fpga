@@ -6,6 +6,14 @@ if {[get_property PROGRESS [get_runs synth_1]] ne "100%"} {error "Synthesis fail
 open_run synth_1
 report_utilization -file [file join $build synthesis_utilization.rpt]
 close_design
+if {[info exists ::env(MOBILENET_EXTRA_LINE_FUSION)] && $::env(MOBILENET_EXTRA_LINE_FUSION) eq "1"} {
+    launch_runs impl_1 -to_step opt_design -jobs 6
+    wait_on_run impl_1
+    set optimized [file join [get_property DIRECTORY [get_runs impl_1]] system_wrapper_opt.dcp]
+    if {![file isfile $optimized]} {error "Missing v1.7 optimized checkpoint"}
+    close_project
+    return
+}
 launch_runs impl_1 -to_step write_bitstream -jobs 6
 wait_on_run impl_1
 if {[get_property PROGRESS [get_runs impl_1]] ne "100%"} {error "Implementation failed"}

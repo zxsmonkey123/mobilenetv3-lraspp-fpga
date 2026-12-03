@@ -1,4 +1,24 @@
-# v1.6 验收数据
+# 板端验收数据
+
+## v1.7 验收数据
+
+125 MHz 独立复签 WNS +0.107 ns、WHS +0.034 ns，关键 DRC 为 0。整板使用 47,004 LUT、38,032 FF、131.5 BRAM Tile 和 213/220 DSP。 [独立复签](../evidence/v1.7/signoff_pass.txt) · [资源报告](../evidence/v1.7/final_utilization.rpt) · [签核包清单](../evidence/v1.7/manifest.json) · [卷积 C/RTL 协同仿真](../evidence/v1.7/fusion_cosim_excerpt.log) · [旁路池化仿真](../evidence/v1.7/pool_cosim.log)
+
+以下对照均启用异步掩膜、op 2→3 和 op 10→11，采用相同模型与输入顺序。
+
+| 同板长测 | op 13→14 | op 18→19 | 持续吞吐 |
+|---|---|---|---:|
+| [v1.6 基线](../evidence/v1.7/baseline_long/performance.json) | — | — | 28.004 FPS |
+| [v1.7 两组关闭](../evidence/v1.7/off_long/performance.json) | 关 | 关 | 27.997 FPS |
+| [v1.7 仅启用 13→14](../evidence/v1.7/only13_long/performance.json) | 开 | 关 | 28.219 FPS |
+| [v1.7 仅启用 18→19](../evidence/v1.7/only18_long/performance.json) | 关 | 开 | 28.234 FPS |
+| [v1.7 双融合开启](../evidence/v1.7/both_long/performance.json) | 开 | 开 | **28.459 FPS** |
+
+组合版在 60.016243 s 内完成 1,708 帧，墙钟均值 35.138 ms/帧，比同板 v1.6 基线净省 0.570 ms/帧。出帧间隔 P50/P95 为 35.136/35.144 ms，单帧延迟 P50/P95 为 42.225/42.235 ms。长测含末帧排空，零丢帧、零乱序，末帧 DDR 回读逐字节一致。
+
+首图 113/113 个节点逐字节一致。两轮独立重载的固定 100 张批测中，logits 和掩膜均逐字节一致。驻留换模及换回冻结模型的首图校验均通过。 [首图](../evidence/v1.7/both_smoke/performance.json) · [批测一](../evidence/v1.7/both_batch_01/performance.json) · [批测二](../evidence/v1.7/both_batch_02/performance.json) · [驻留换模](../evidence/v1.7/reload_smoke/performance.json) · [换回冻结模型](../evidence/v1.7/frozen_smoke/performance.json)
+
+## v1.6 验收数据
 
 v1.6 将 SE 门控从 32 位改为 64 位、8 lane 连续 burst。两组融合均开启。125 MHz 独立复签 WNS +0.023 ns、WHS +0.050 ns、关键 DRC 0。整板使用 46,144 LUT、37,667 FF、131.5 BRAM Tile 和 213 DSP。 [独立复签](../evidence/v1.6/signoff_pass.txt) · [资源报告](../evidence/v1.6/final_utilization.rpt) · [门控 C/RTL](../evidence/v1.6/gate_cosim_excerpt.log)
 

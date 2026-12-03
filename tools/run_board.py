@@ -17,7 +17,7 @@ import serial
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.6"
+DEFAULT_PACKAGE = ROOT / "release/mobilenetv3-ax7021b-v1.7"
 DEFAULT_XSCT = Path("D:/Xilinx/SDK/2018.3/bin/xsct.bat")
 RGB_BYTES = 320 * 576 * 3
 LOGIT_BYTES = 40 * 72 * 4
@@ -67,6 +67,8 @@ def main():
     parser.add_argument("--xsct", type=Path, default=DEFAULT_XSCT)
     parser.add_argument("--port", default="COM5")
     parser.add_argument("--mode", choices=("smoke", "batch", "long"), default="smoke")
+    parser.add_argument("--no-line18-fused",action="store_true")
+    parser.add_argument("--no-line13-fused",action="store_true")
     parser.add_argument("--no-stem-fused", action="store_true", help="Disable op 2 to 3 fusion")
     parser.add_argument("--no-line-fused", action="store_true", help="Disable op 10 to 11 fusion")
     parser.add_argument("--serial", action="store_true", help="Disable asynchronous scheduling")
@@ -140,6 +142,12 @@ def main():
             rgb.write_bytes(stream.read(RGB_BYTES))
     crc = zlib.crc32((firmware/"weights.bin").read_bytes())
     frames, op_records = [], []
+    has_line18 = bool(manifest.get("line18_fusion"))
+    line18_requested = has_line18 and not args.no_line18_fused
+    line18_mode, line18_counters = None, []
+    has_line13 = bool(manifest.get("line13_fusion"))
+    line13_requested = has_line13 and not args.no_line13_fused
+    line13_mode, line13_counters = None, []
     has_stem_line = bool(manifest.get("stem_line_fusion"))
     stem_requested = has_stem_line and not args.no_stem_fused
     timing_words = 12 if has_stem_line else 11
@@ -161,6 +169,10 @@ def main():
                 raise RuntimeError("Resident firmware must be a 32-bit little-endian ELF")
             program_args.extend((hex(int.from_bytes(elf_header[24:28], "little")),
                                  hex(zlib.crc32(rgb.read_bytes()))))
+        if has_line13:
+            program_args.append(f"line13_{int(line13_requested)}")
+        if has_line18:
+            program_args.append(f"line18_{int(line18_requested)}")
         program = xsct(args.xsct, "program_board.tcl", program_args,
                        args.out/"program.log", 420)
         if "JTAG_STARTED" not in program:
@@ -180,6 +192,18 @@ def main():
                 line_mode = int(fields[1])
             if kind == "STEM_MODE":
                 stem_mode = int(fields[1])
+            if kind == "LINE18_MODE":
+                line18_mode = int(fields[1])
+            if kind == "LINE18":
+                line18_counters.append(dict(zip(
+                    ("op","elapsed_us","pl_cycles","read_beats","write_beats"),
+                    map(int,fields[1:]),strict=True)))
+            if kind == "LINE13_MODE":
+                line13_mode = int(fields[1])
+            if kind == "LINE13":
+                line13_counters.append(dict(zip(
+                    ("op","elapsed_us","pl_cycles","read_beats","write_beats"),
+                    map(int,fields[1:]),strict=True)))
             if kind in ("LINE", "STEM"):
                 counters = stem_counters if kind == "STEM" else layer_counters
                 counters.append(dict(zip(
@@ -240,6 +264,14 @@ def main():
     if has_stem_line:
         result.update(stem_fused=bool(stem_mode), stem_fused_requested=stem_requested,
                       last_frame_stem_counters=stem_counters)
+    if has_line13:
+        if line13_mode != int(line13_requested) or [x["op"] for x in line13_counters] != ([13] if line13_requested else [13,14]):
+            raise RuntimeError("Incomplete op13 fusion telemetry")
+        result.update(line13_fused=bool(line13_mode), line13_counters=line13_counters)
+    if has_line18:
+        if line18_mode != int(line18_requested) or [x["op"] for x in line18_counters] != ([18] if line18_requested else [18,19]):
+            raise RuntimeError("Incomplete op18 fusion telemetry")
+        result.update(line18_fused=bool(line18_mode), line18_counters=line18_counters)
     if mode:
         expected_count = count if mode == 1 else stress_count
         expected_inflight = 2 if schedule else 1

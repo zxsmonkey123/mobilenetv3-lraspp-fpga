@@ -1,27 +1,35 @@
-param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly)
+param([string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.6' }
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.7' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'
+$env:MOBILENET_HLS_PROJECT='hls_fastconv_fused'
 $env:MOBILENET_GATE_LANES='8'
 $env:MOBILENET_GATE_POOL_SERIAL='1'
 $env:MOBILENET_GATE_BURST='1'
 $env:PYTHON=$Python
-$env:MOBILENET_VECTOR_PACKAGE=Join-Path $packageRoot 'model'
-$env:MOBILENET_VECTOR_REFERENCE=Join-Path $packageRoot 'smoke_test'
-$env:MOBILENET_VECTOR_RGB=Join-Path $packageRoot 'smoke_test/sample_rgb.bin'
+$env:MOBILENET_LINE_WEIGHTS=Join-Path $packageRoot 'model/weights.bin'
+$env:MOBILENET_LINE_TRACE=Join-Path $packageRoot 'smoke_test/fixed_trace.bin'
+foreach ($inputFile in @($env:MOBILENET_LINE_WEIGHTS, $env:MOBILENET_LINE_TRACE)) {
+    if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw "Missing HLS vector: $inputFile" }
+}
 $hls=Join-Path $VivadoRoot 'bin/vivado_hls.bat'
 $vivado=Join-Path $VivadoRoot 'bin/vivado.bat'
 Push-Location -LiteralPath $root
 try {
     New-Item -ItemType Directory -Force 'fpga/build','runs/hls' | Out-Null
+    if ($GateOnly -and $FastconvOnly) { throw 'Choose at most one of -GateOnly and -FastconvOnly' }
     if ($GateOnly) {
         $projects=[ordered]@{build_gate='hls_gate64_8qb_05'}
+    } elseif ($FastconvOnly) {
+        $projects=[ordered]@{build_dense='hls_fastconv_fused'}
     } else {
-        if (Test-Path 'fpga/build/hls_fusedrom_dense_packed_rtap') { throw 'Use a fresh fpga/build directory' }
-        $projects=[ordered]@{build_post='hls_post'; build_gate='hls_gate64_8qb_05'; build_spatial='hls_spatial64'; build_dense='hls_fusedrom_dense_packed'}
+        $projects=[ordered]@{build_post='hls_post'; build_gate='hls_gate64_8qb_05'; build_spatial='hls_spatial64'; build_dense='hls_fastconv_fused'}
+    }
+    if ($projects.Contains('build_dense') -and (Test-Path -LiteralPath 'fpga/build/hls_fastconv_fused_rtap')) {
+        throw 'Existing v1.7 fastconv IP: fpga/build/hls_fastconv_fused_rtap'
     }
     foreach ($entry in $projects.GetEnumerator()) {
         $project=$entry.Value
@@ -34,7 +42,7 @@ try {
         if ($status -and (!(Test-Path -LiteralPath $pack) -or !(Select-String -Quiet -SimpleMatch 'bad lexical cast' -LiteralPath $log))) { throw "HLS failed. See $log" }
         if (!(Test-Path -LiteralPath $pack)) { throw "HLS did not export an IP. See $log" }
         if ($entry.Key -eq 'build_dense') {
-            $wrapped="$root/fpga/build/hls_fusedrom_dense_packed_rtap/solution/impl"
+            $wrapped="$root/fpga/build/hls_fastconv_fused_rtap/solution/impl"
             New-Item -ItemType Directory -Force $wrapped | Out-Null
             Copy-Item -Recurse -LiteralPath $ip -Destination $wrapped
             $ip=Join-Path $wrapped 'ip'

@@ -1,0 +1,4 @@
+requested_mhz=125
+actual_mhz=125.000000
+WNS_ns=0.107
+WHS_ns=0.034

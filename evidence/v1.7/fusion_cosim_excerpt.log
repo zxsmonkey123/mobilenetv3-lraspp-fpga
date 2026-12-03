@@ -1,0 +1,7 @@
+LINE13_PASS frozen op13 mirror, op14 output, production no mirror
+LINE18_PASS op18 mirror and op20 activated output
+LINE13_PASS frozen op13 mirror, op14 output, production no mirror
+LINE18_PASS op18 mirror and op20 activated output
+LINE13_PASS frozen op13 mirror, op14 output, production no mirror
+LINE18_PASS op18 mirror and op20 activated output
+INFO: [COSIM 212-1000] *** C/RTL co-simulation finished: PASS ***

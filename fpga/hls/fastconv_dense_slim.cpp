@@ -8,6 +8,17 @@ static const unsigned ROW_WORDS = 1536;
 static const unsigned WEIGHT_WORDS_PER_LANE = 2048;
 static const unsigned MAX_OUTPUT_WORDS = 36;
 
+static bool line13_downstream(unsigned step) {
+#pragma HLS INLINE
+    // Fill rows 0 and 1 before output row 0. Drain row 39 using bottom padding.
+    return step>=2 && ((step&1U)==0 || step==79);
+}
+
+static bool line18_downstream(unsigned step) {
+#pragma HLS INLINE
+    return (step>=3 && step%3==0) || step==59;
+}
+
 static ap_int<9> activation(word64 value, int lane, ap_uint<8> zp) {
 #pragma HLS INLINE
     return (int)(ap_uint<8>)value.range(8*lane+7, 8*lane) - (int)zp;
@@ -51,7 +62,9 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
     const bool fused=(dilation & 0x8000U)!=0;
     const bool debug=(dilation & 0x10000U)!=0;
     const bool stem_line=(dilation & 0x20000U)!=0;
-    dilation &= ~0x38000U;
+    const bool line13=(dilation & 0x40000U)!=0;
+    const bool line18=(dilation & 0x80000U)!=0;
+    dilation &= ~0xf8000U;
     const unsigned regular_words=stem ? 4 : ic_words;
     const bool dense_stem=stem;
     ap_uint<72> stem_windows[3][288];
@@ -75,12 +88,12 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
 #pragma HLS ARRAY_PARTITION variable=qshift complete dim=2
 
     if (layer_dw || fused) {
-        const unsigned kernel=fused ? 3 : layer_kernel;
+        const unsigned kernel=fused ? (line18 ? 5 : 3) : layer_kernel;
         const unsigned taps_per_row=kernel*oc_words;
         unsigned ky=0, tap=0;
         for (unsigned i=0;i<kernel*taps_per_row;++i) {
 #pragma HLS PIPELINE II=1
-            dw[ky][tap]=weights[(stem_line ? STEM_DW_WEIGHT_WORDS : fused ? LINE_DW_WEIGHT_WORDS : 0)+i];
+            dw[ky][tap]=weights[(stem_line ? STEM_DW_WEIGHT_WORDS : line13 ? 440 : line18 ? 512 : fused ? LINE_DW_WEIGHT_WORDS : 0)+i];
             if (++tap==taps_per_row) {tap=0; ++ky;}
         }
     }
@@ -101,21 +114,21 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
     if (fused) {
         for (unsigned i=0;i<16*oc_words;++i) {
 #pragma HLS PIPELINE II=1
-            const word64 p=quant[(stem_line ? STEM_DW_QUANT_WORDS : LINE_DW_QUANT_WORDS)+i];
-            if (!(i&1)) qparam[9+(i>>4)][(i>>1)&7]=p;
-            else qshift[9+(i>>4)][(i>>1)&7]=p.range(5,0);
+            const word64 p=quant[(stem_line ? STEM_DW_QUANT_WORDS : line13 ? 280 : line18 ? 528 : LINE_DW_QUANT_WORDS)+i];
+            if (!(i&1)) qparam[(line18 ? 12 : line13 ? 11 : 9)+(i>>4)][(i>>1)&7]=p;
+            else qshift[(line18 ? 12 : line13 ? 11 : 9)+(i>>4)][(i>>1)&7]=p.range(5,0);
         }
     }
 #ifdef MOBILENET_FUSE_LUT
-    ap_uint<8> lookup[8][256];
+    ap_uint<8> lookup[8][512];
 #pragma HLS ARRAY_PARTITION variable=lookup complete dim=1
 #pragma HLS RESOURCE variable=lookup core=RAM_1P_LUTRAM
-    if (lut_offset) {
+    for (unsigned t=0;t<(line18 ? 2U : (lut_offset ? 1U : 0U));++t) {
         // Complete the AXI burst before expanding individual LUT bytes.
         word64 table_words[32];
         for (unsigned i=0;i<32;++i) {
 #pragma HLS PIPELINE II=1
-            table_words[i]=weights[lut_offset+i];
+            table_words[i]=weights[(t ? 1008 : lut_offset)+i];
         }
         word64 table_word=0;
         for (unsigned code=0;code<256;++code) {
@@ -125,7 +138,7 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
             table_word>>=8;
             for (unsigned lane=0;lane<8;++lane) {
 #pragma HLS UNROLL
-                lookup[lane][code]=value;
+                lookup[lane][t*256+code]=value;
             }
         }
     }
@@ -144,25 +157,25 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
     dilation &= ~0x1000U;
     const bool parity=bool(dilation & 0x100);
     dilation &= 0xff;
-    unsigned first_bank=fused ? 2 : 0, phase=0, pw_row=0, dw_row=0, pw_bank=0, stem_bank=0;
+    unsigned first_bank=fused ? (line18 ? 3 : 2) : 0, phase=0, pw_row=0, dw_row=0, pw_bank=0, stem_bank=0;
     const unsigned even_rows=(oh+1)/2;
-    for (unsigned step=0;step<(fused ? (stem_line ? 240U : 120U) : oh);++step) {
-        const bool downstream=fused && phase==2;
+    for (unsigned step=0;step<(fused ? (stem_line ? 240U : line13 ? 80U : line18 ? 60U : 120U) : oh);++step) {
+        const bool downstream=fused && (line13 ? line13_downstream(step) : line18 ? line18_downstream(step) : phase==2);
         const bool depthwise=layer_dw || downstream;
         const bool pointwise=layer_pw && !downstream;
         const unsigned row=fused ? (downstream ? dw_row : pw_row) : step;
         const unsigned y=parity ? (row<even_rows ? 2*row : 2*(row-even_rows)+1) : row;
         if (parity && row==even_rows) first_bank=0;
-        const unsigned kernel=downstream ? 3 : layer_kernel;
-        const unsigned stride=downstream ? 2 : layer_stride;
-        const unsigned padding=downstream ? 1 : layer_padding;
+        const unsigned kernel=downstream ? (line18 ? 5 : 3) : layer_kernel;
+        const unsigned stride=downstream ? (line13 ? 1 : 2) : layer_stride;
+        const unsigned padding=downstream ? (line18 ? 2 : 1) : layer_padding;
         const unsigned in_words=downstream ? oc_words : ic_words;
         const unsigned source_height=downstream ? oh : ih;
         const unsigned source_width=downstream ? ow : iw;
         const unsigned rgb_bank=stem_line ? stem_bank : first_bank;
         const unsigned row_size=iw*ic_words;
-        const unsigned output_row_size=(downstream ? ow/2 : ow)*oc_words;
-        const unsigned zp_in=downstream ? (stem_line ? clip>>24 : zp_out) : layer_zp_in;
+        const unsigned output_row_size=(downstream && !line13 ? ow/2 : ow)*oc_words;
+        const unsigned zp_in=downstream ? ((stem_line || line18) ? clip>>24 : zp_out) : layer_zp_in;
         const word64 padded=(uint64_t)zp_in*0x0101010101010101ULL;
         const int stride_words=stride*in_words, dilation_words=dilation*in_words;
         const int start_address=-(int)(padding*in_words);
@@ -249,12 +262,13 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                     word64 packed=0;
                     for (unsigned lane=0;lane<8;++lane) {
 #pragma HLS UNROLL
-                        uint8_t code=requant_lane(pending[lane],qparam[pending_ob+(downstream ? 9 : 0)][lane],
-                                                  qshift[pending_ob+(downstream ? 9 : 0)][lane],
+                        uint8_t code=requant_lane(pending[lane],qparam[pending_ob+(downstream ? (line18 ? 12 : line13 ? 11 : 9) : 0)][lane],
+                                                  qshift[pending_ob+(downstream ? (line18 ? 12 : line13 ? 11 : 9) : 0)][lane],
                                                   downstream ? (clip>>16)&255U : zp_out,
                                                   downstream ? (clip>>8)&255U : clip&255U);
 #ifdef MOBILENET_FUSE_LUT
-                        if (dw_writer && lut_offset) code=lookup[lane][code];
+                        if (line18 && downstream) code=lookup[lane][256+code];
+                        else if (dw_writer && lut_offset) code=lookup[lane][code];
 #endif
                         packed.range(8*lane+7,8*lane)=code;
                     }
@@ -353,7 +367,10 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
                             }
                         }
 #endif
-                        if (fused) line_rows[pw_bank][dst_offset++]=packed;
+                        if (fused) {
+                            if (pw_bank<3) line_rows[pw_bank][dst_offset++]=packed;
+                            else rows[pw_bank][dst_offset++]=packed;
+                        }
                         else if (y&1) odd.write(packed);
                         else even.write(packed);
                     } else {
@@ -476,23 +493,23 @@ static void compute_conv(const word64 *input, const word64 *weights, const word6
         if (fused) {
             if (downstream) {
                 ++dw_row;
-                first_bank+=2;
-                if (first_bank>=3) first_bank-=3;
+                first_bank+=line13 ? 1 : 2;
+                if (first_bank>=(line18 ? 5U : 3U)) first_bank-=line18 ? 5U : 3U;
                 phase=0;
             } else {
                 if (stem_line) {
                     stem_bank+=2;
                     if (stem_bank>=3) stem_bank-=3;
                 } else if (debug) {
-                    for (unsigned pos=0;pos<1296;++pos) {
+                    for (unsigned pos=0;pos<(line13 ? 792U : line18 ? 864U : 1296U);++pos) {
 #pragma HLS PIPELINE II=1
-                        const word64 packed=line_rows[pw_bank][pos];
+                        const word64 packed=pw_bank<3 ? line_rows[pw_bank][pos] : rows[pw_bank][pos];
                         if (step&1) odd.write(packed);
                         else even.write(packed);
                     }
                 }
                 ++pw_row;
-                if (++pw_bank==3) pw_bank=0;
+                if (++pw_bank==(line18 ? 5U : 3U)) pw_bank=0;
                 ++phase;
             }
             continue;
@@ -522,15 +539,19 @@ static void write_pointwise(word64 *output, hls::stream<word64>& even,
     const unsigned even_rows=(height+1)/2;
     const bool line_debug=(dilation & 0x10000U)!=0;
     const bool stem_line=(dilation & 0x20000U)!=0;
+    const bool line13=(dilation & 0x40000U)!=0;
+    const bool line18=(dilation & 0x80000U)!=0;
     unsigned pw_row=0, dw_row=0, phase=0;
     for (unsigned y=0;y<height;++y) {
-        const bool debug_row=line_debug && phase!=2;
-        const unsigned words=debug_row ? (stem_line ? 576 : 1296) : row_words;
+        const bool debug_row=line_debug && (line13 ? !line13_downstream(y) : line18 ? !line18_downstream(y) : phase!=2);
+        const unsigned words=debug_row ? (stem_line ? 576 : line13 ? 792 : line18 ? 864 : 1296) : row_words;
         const unsigned destination=parity ? (y<even_rows ? 2*y : 2*(y-even_rows)+1) : y;
         // Debug op 10 and op 11 share one AXI writer. The frozen arena
         // places the op 11 output immediately after the op 10 tensor.
         const int address=line_debug ?
-            (stem_line ? (debug_row ? stem_mirror_words+(int)(pw_row*576) : (int)(dw_row*288)) :
+            (line13 ? (debug_row ? stem_mirror_words+(int)(pw_row*792) : (int)(dw_row*792)) :
+             line18 ? (debug_row ? stem_mirror_words+(int)(pw_row*864) : (int)(dw_row*432)) :
+             stem_line ? (debug_row ? stem_mirror_words+(int)(pw_row*576) : (int)(dw_row*288)) :
              (debug_row ? (int)(pw_row*1296) : (int)(103680+dw_row*648))) :
             (int)(destination*row_words);
         if (y&1) {
@@ -576,10 +597,12 @@ static void conv_with_writer(const word64 *input, const word64 *weights, const w
                  );
     const bool fused=(dilation & 0x8000U)!=0;
     const bool stem_line=(dilation & 0x20000U)!=0;
+    const bool line13=(dilation & 0x40000U)!=0;
+    const bool line18=(dilation & 0x80000U)!=0;
     const bool debug_rows=(dilation & 0x10000U)!=0;
-    write_pointwise(overlap,even,odd,fused ? (debug_rows ? (stem_line ? 240 : 120) : oh/2) : oh,
-                    (fused ? ow/2 : ow)*oc_words,pointwise,
-                    fused ? (0x1001U | (dilation & 0x30000U)) : dilation,stem_mirror_words);
+    write_pointwise(overlap,even,odd,fused ? (debug_rows ? (stem_line ? 240 : line13 ? 80 : line18 ? 60 : 120) : line13 ? oh : oh/2) : oh,
+                    (fused && !line13 ? ow/2 : ow)*oc_words,pointwise,
+                    fused ? (0x1001U | (dilation & 0xf0000U)) : dilation,stem_mirror_words);
 }
 
 void fastconv(const word64 *input, const word64 *weights, const word64 *quant, word64 *output,
@@ -619,15 +642,17 @@ void fastconv(const word64 *input, const word64 *weights, const word64 *quant, w
 #pragma HLS INTERFACE s_axilite port=return bundle=control
 
     // Keep the AXI-Lite input immutable until after all interface directives.
-    const unsigned line_flags=dilation & 0x38000U;
+    const unsigned line_flags=dilation & 0xf8000U;
+    const bool line13=(line_flags & 0x40000U)!=0;
+    const bool line18=(line_flags & 0x80000U)!=0;
     const bool stem_line=(line_flags & 0x20000U)!=0;
 #ifndef MOBILENET_FUSE_LUT
     if (stem_line) return;
 #endif
     // The upper padding bits carry the signed mirror displacement in bytes.
-    const int stem_mirror_words=stem_line ? (int)(padding & ~7U)/8 : 0;
-    const unsigned geometry_padding=stem_line ? padding & 7U : padding;
-    unsigned configured_dilation=dilation & ~0x38000U;
+    const int stem_mirror_words=(stem_line || line13 || line18) ? (int)(padding & ~7U)/8 : 0;
+    const unsigned geometry_padding=(stem_line || line13 || line18) ? padding & 7U : padding;
+    unsigned configured_dilation=dilation & ~0xf8000U;
     const unsigned rgb_flags=dilation & 0xe00;
     configured_dilation &= ~0xe00U;
     const bool dw_writer=depthwise && (dilation & 0x1000);
@@ -642,7 +667,13 @@ void fastconv(const word64 *input, const word64 *weights, const word64 *quant, w
     const bool pointwise=kernel==1 && stride==1 && geometry_padding==0 && configured_dilation==1;
     if (stem_line && (!(line_flags & 0x8000U) || !stem || !lut_offset || depthwise ||
                      lut_offset!=STEM_LUT_WORDS || zp_in>255 || zp_out>255)) return;
-    if (line_flags && !stem_line && (!(line_flags & 0x8000U) || !pointwise || depthwise ||
+    if (line13 && (!(line_flags & 0x8000U) || !pointwise || depthwise || stem_line ||
+        ih!=40 || iw!=72 || ic_words!=3 || oh!=40 || ow!=72 || oc_words!=11 ||
+        zp_in>255 || zp_out>255 || lut_offset || (dilation & 0x7f00U))) return;
+    if (line18 && (!(line_flags & 0x8000U) || !pointwise || depthwise || stem_line || line13 ||
+        ih!=40 || iw!=72 || ic_words!=3 || oh!=40 || ow!=72 || oc_words!=12 ||
+        zp_in>255 || zp_out>255 || lut_offset!=480 || (dilation & 0x7f00U))) return;
+    if (line_flags && !stem_line && !line13 && !line18 && (!(line_flags & 0x8000U) || !pointwise || depthwise ||
         ih!=80 || iw!=144 || ic_words!=2 || oh!=80 || ow!=144 || oc_words!=9 ||
         zp_in>255 || zp_out>255 || lut_offset || (dilation & 0x7f00U))) return;
     const unsigned row_size=iw*ic_words, output_row_size=ow*oc_words;

@@ -1,0 +1,18 @@
+[
+  {
+    "input": 0,
+    "end_to_end": 37028,
+    "dma": 0,
+    "rgb_lookup": 0,
+    "conv_axi_ddr": 30446,
+    "conv_cache": 29,
+    "activation_lut": 0,
+    "global_pool": 467,
+    "channel_gate": 2009,
+    "internal_resize": 726,
+    "residual_and_fusion": 974,
+    "postprocess_and_output": 2085,
+    "logit_crc": 3050842655,
+    "mask_crc": 3036113750
+  }
+]

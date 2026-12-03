@@ -18,7 +18,7 @@ if "ADDR_BITS         = 8" not in control_source or "8'hc0:" in control_source:
     raise ValueError("Pool control slots are unavailable")
 top_source = once(top_source, "fastconv_control_s_axi #(", """
 wire pool_cfg_valid, pool_next;
-wire [25:0] pool_cfg;
+wire [26:0] pool_cfg;
 wire [31:0] pool_status, pool_sum;
 wire [23:0] pool_wait;
 pool_tap pool_monitor (
@@ -34,7 +34,7 @@ top_source = once(top_source, "fastconv_control_s_axi_U(\n", """fastconv_control
 """)
 control_source = once(control_source, ")(\n", """)(
     output wire pool_cfg_valid, pool_next,
-    output wire [25:0] pool_cfg,
+    output wire [26:0] pool_cfg,
     input wire [31:0] pool_status, pool_sum,
     input wire [23:0] pool_wait,
 """)
@@ -49,7 +49,7 @@ if end < 0:
     raise ValueError("Missing AXI control module end")
 control_source = control_source[:end] + """
 assign pool_cfg_valid = ACLK_EN && w_hs && waddr == 8'hc0 && (&WSTRB);
-assign pool_cfg = WDATA[25:0];
+assign pool_cfg = WDATA[26:0];
 assign pool_next = ACLK_EN && ar_hs && raddr == 8'hc4;
 """ + control_source[end:]
 top.write_text(top_source + "\n" + tap.read_text(encoding="ascii"), encoding="ascii")

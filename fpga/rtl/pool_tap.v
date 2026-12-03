@@ -2,7 +2,7 @@
 module pool_tap (
     input wire clk, reset,
     input wire cfg_valid,
-    input wire [25:0] cfg,
+    input wire [26:0] cfg,
     input wire write_valid, write_ready,
     input wire [7:0] write_strobe,
     input wire [63:0] write_data,
@@ -17,9 +17,14 @@ module pool_tap (
     reg clearing, sample_valid, enabled, stalled;
     reg [5:0] sample_group;
     reg [63:0] sample_data;
-    reg stem_mirror;
-    reg [10:0] phase_beat;
-    wire pool_beat = !stem_mirror || phase_beat >= 11'd1152;
+    reg stem_mirror, line18_mirror;
+    reg [4:0] pool_row;
+    reg [11:0] phase_beat;
+    wire [11:0] mirror_beats = line18_mirror ?
+        (pool_row == 0 ? 12'd2592 : pool_row == 19 ? 12'd864 : 12'd1728) :
+        stem_mirror ? 12'd1152 : 12'd0;
+    wire [11:0] row_end = mirror_beats + (line18_mirror ? 12'd431 : 12'd287);
+    wire pool_beat = phase_beat >= mirror_beats;
     wire fire = write_valid && write_ready;
     wire complete = enabled && !clearing && !sample_valid && remaining == 0;
     wire [5:0] update_group = clearing ? clear_group : sample_group;
@@ -36,15 +41,21 @@ module pool_tap (
             stalled <= 0;
             wait_cycles <= 0;
             stem_mirror <= 0;
+            line18_mirror <= 0;
+            pool_row <= 0;
             phase_beat <= 0;
         end else begin
             stalled <= write_valid && !write_ready;
             if (stalled) wait_cycles <= wait_cycles + 1'b1;
             sample_valid <= 0;
-            if (enabled && stem_mirror && fire)
-                phase_beat <= phase_beat == 11'd1439 ? 11'd0 : phase_beat + 1'b1;
+            if (enabled && (stem_mirror || line18_mirror) && fire) begin
+                phase_beat <= phase_beat == row_end ? 12'd0 : phase_beat + 1'b1;
+                if (phase_beat == row_end) pool_row <= pool_row + 1'b1;
+            end
             if (cfg_valid) begin
                 stem_mirror <= cfg[25];
+                line18_mirror <= cfg[26];
+                pool_row <= 0;
                 phase_beat <= 0;
                 enabled <= cfg[5:0] >= 2 && cfg[5:0] <= 36 && cfg[24:6] != 0;
                 clearing <= cfg[5:0] >= 2 && cfg[5:0] <= 36;
