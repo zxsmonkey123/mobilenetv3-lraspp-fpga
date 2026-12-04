@@ -118,7 +118,9 @@ python tools/verify_reference.py --package runs/ptq --reference runs/ref --basel
 - 若第 2 步使用**自训新权重**（或同时验收第 3 步新编译的 ARM 固件），先执行 `pack-model` 将 `runs/ptq`（及可选 `--firmware runs/firmware/mobilenet.elf`）装入与 `runs/ref` 哈希匹配的交付包，再上板：
 
 ~~~powershell
-$port = 'COM5'
+# 在设备管理器的「端口 (COM 和 LPT)」中确认板卡的 USB 串口。
+[System.IO.Ports.SerialPort]::GetPortNames()
+$port = Read-Host '请输入板卡实际使用的串口（如 COM3）'
 
 # 选项 A：使用预置冻结权重对应的主交付包
 $package = 'release/mobilenetv3-ax7021b'
