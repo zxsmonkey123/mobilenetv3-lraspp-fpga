@@ -1,7 +1,7 @@
-param([ValidatePattern('^v18_[A-Za-z0-9_]+$')][string]$BuildId='v18_pipelined_stem',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
+param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='pipelined_stem',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
-if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b-v1.8' }
+if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b' }
 $packageRoot=(Resolve-Path -LiteralPath $Package).Path
 $env:FPGA_VARIANT='post_fusedrom'
 $env:MOBILENET_HLS_ACTION='synth'

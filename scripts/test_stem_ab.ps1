@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^v18_[A-Za-z0-9_]+$')][string]$BuildId='v18_pipelined_stem',
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='pipelined_stem',
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$Run,
     [Parameter(Mandatory)][string]$Baseline,
     [Parameter(Mandatory)][string]$Reference,
@@ -18,9 +18,9 @@ try {
     if (Test-Path -LiteralPath $evidence) { throw "Existing run: $evidence" }
     New-Item -ItemType Directory -Path $evidence | Out-Null
     $build="fpga/build/$BuildId"
-    $rollback='release/mobilenetv3-ax7021b-v1.7'
-    $template='release/mobilenetv3-ax7021b-v1.8'
-    $package="$evidence/v1.8"
+    $rollback='release/mobilenetv3-ax7021b-baseline'
+    $template='release/mobilenetv3-ax7021b'
+    $package="$evidence/candidate"
     foreach ($path in @($rollback,$template)) {
         & $Python -B tools/run_board.py --package $path --verify-package
         if ($LASTEXITCODE) { throw "Package validation failed: $path" }
@@ -74,5 +74,5 @@ try {
     & $Python -B tools/package_release.py check-board $package $evidence $evidence
     if ($LASTEXITCODE) { throw 'Pipelined stem release gate failed' }
     Copy-Item -LiteralPath "$build/build_provenance.json","$build/cosim_inputs.json" -Destination $evidence
-    'v1.8 PASS' | Set-Content -LiteralPath "$evidence/release_pass.txt" -Encoding ascii
+    'RELEASE PASS' | Set-Content -LiteralPath "$evidence/release_pass.txt" -Encoding ascii
 } finally { Pop-Location }

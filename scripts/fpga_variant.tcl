@@ -19,8 +19,8 @@ set gate_hls hls_gate
 set spatial_hls hls_spatial
 if {[info exists ::env(MOBILENET_RELEASE_BUILD)]} {
     set build_name $::env(MOBILENET_RELEASE_BUILD)
-    if {![regexp {^v18_[A-Za-z0-9_]+$} $build_name] || $mhz != 125} {
-        error "Expected a v1.8 build ID at 125 MHz"
+    if {![regexp {^[A-Za-z][A-Za-z0-9_]+$} $build_name] || $mhz != 125} {
+        error "Expected a release build ID at 125 MHz"
     }
     set hls_name [format "hls_fastconv_%s_rtap" $build_name]
     set gate_hls hls_gate64_8qb_05

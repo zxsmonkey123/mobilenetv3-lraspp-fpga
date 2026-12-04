@@ -108,7 +108,7 @@ def verify_cosim(build_id):
 def board_gate(package, run, reload_run):
     manifest = read(package / "manifest.json")
     sha = manifest["sha256"]
-    require(manifest["version"] == "v1.8", "Wrong release package")
+    require(bool(manifest.get("version")), "Missing release package metadata")
     for filename, expected in sha.items():
         require(digest(package / filename) == expected, f"Package hash differs: {filename}")
     signoff(package)
@@ -176,7 +176,7 @@ def main():
         board_gate(Path(args.target), *args.evidence)
         return
     build_id = args.target
-    require(re.fullmatch(r"v18_[A-Za-z0-9_]+", build_id), "Invalid v1.8 build ID")
+    require(re.fullmatch(r"[A-Za-z][A-Za-z0-9_]+", build_id), "Invalid build ID")
     build = BUILD / build_id
     if args.action == "record-ip":
         path, record = ip_record(build_id)

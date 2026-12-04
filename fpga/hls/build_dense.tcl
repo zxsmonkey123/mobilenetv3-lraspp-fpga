@@ -6,8 +6,8 @@ set project [expr {$action eq "cosim_retimed" ? "hls_dense_retimed_cosim_packed"
                    $action eq "cosim" ? "hls_dense_cosim_packed" : "hls_fusedrom_dense_packed"}]
 if {$action in {csim vectors}} {set project hls_dynamic_vectors_csim}
 if {$action eq "synth" && (![info exists ::env(MOBILENET_HLS_PROJECT)] ||
-    ![regexp {^hls_fastconv_v18_[A-Za-z0-9_]+$} $::env(MOBILENET_HLS_PROJECT)])} {
-    error "Select a v1.8 build through scripts/build_hls.ps1"
+    ![regexp {^hls_fastconv_[A-Za-z][A-Za-z0-9_]+$} $::env(MOBILENET_HLS_PROJECT)])} {
+    error "Select a release build through scripts/build_hls.ps1"
 }
 if {[info exists ::env(MOBILENET_HLS_PROJECT)]} {set project $::env(MOBILENET_HLS_PROJECT)}
 open_project -reset $project

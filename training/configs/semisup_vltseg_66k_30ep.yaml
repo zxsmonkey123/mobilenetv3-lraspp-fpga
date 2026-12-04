@@ -1,0 +1,34 @@
+dataset: /root/autodl-tmp/dataset
+pilot: /root/autodl-tmp/pseudo_bdd4/pseudo_labels/pilot_10000
+data_audit: /root/autodl-tmp/bdd100k_audit/20261201-210008-09d7b248/data_audit_v2
+pilot_audit: training_results/semi_supervised/pseudo_label_audit_v2/20261202-012212/report/audit_summary.json
+historical_run: training_results/bdd4-20261201-181804/rare_ped_dice/run.json
+checkpoint: training_results/semisupervised_vltseg_10k_20261202-020715/checkpoints/best_recommended.pt
+student_sha256: bcad2e6c806325e728627c06b426bb0dbe97d73dd87f300694fba55df650f333
+teacher_sha256: 7c12217efb22d5ec81c6d18784cceba39db56f4f896b6c5802d2557d357ebf24
+epochs: 30
+half_batch: 16
+workers: 8
+seed: 0
+amp: true
+lambda_pseudo: [0.10, 0.14, 0.18, 0.22, 0.26, 0.30]
+pseudo_weights: null
+baseline_tolerance_pp: 0.02
+recommendation:
+  pedestrian_gain_pp: 0.5
+  max_miou_drop_pp: 0.2
+  max_other_class_drop_pp: 0.5
+  max_pedestrian_precision_drop_pp: 1.0
+
+
+stage1_run: training_results/semisupervised_vltseg_10k_20261202-020715
+full_labels: training_results/semi_supervised/pseudo_labels_66164_20261202-031745/dataset
+
+
+early_stopping:
+  min_epochs: 20
+  patience: 5
+  min_delta_pp: 0.05
+milestones: [20, 25, 30]
+
+

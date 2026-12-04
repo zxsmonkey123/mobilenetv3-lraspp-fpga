@@ -1,0 +1,16 @@
+evaluation: /root/autodl-tmp/pseudo_bdd4/pseudo_labels/evaluation_10000/evaluation.json
+generation_log: /root/autodl-tmp/pseudo_bdd4/pseudo_labels/logs/pilot_10000.log
+audit_manifest: /root/autodl-tmp/bdd100k_audit/20261201-210008-09d7b248/data_audit_v2/unlabeled_train_clean.csv
+expected_size: [1280, 720]
+audit_workers: 8
+sample_seed: 0
+samples: 500
+batch_sizes: [8, 16, 24, 32]
+warmup_batches: 1
+max_seconds_per_profile: 1200
+consistency:
+  min_mask_agreement: 0.9999
+  min_pedestrian_agreement: 0.999
+  max_confidence_mae: 0.0001
+  max_ignore_delta_ratio: 0.0001
+

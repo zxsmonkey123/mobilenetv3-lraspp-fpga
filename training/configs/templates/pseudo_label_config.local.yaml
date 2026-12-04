@@ -1,0 +1,12 @@
+# 本地化模板：VLTSeg 教师模型伪标签生成（10K Pilot）
+# 使用前请将 dataset 与 checkpoint 改为实际路径（默认假设在 training/ 目录下运行，数据集放在 ../dataset）
+teacher_root: VLTSeg
+checkpoint: VLTSeg/checkpoints/vltseg_checkpoint_bdd100k_1.pth
+checkpoint_sha256: 7c12217efb22d5ec81c6d18784cceba39db56f4f896b6c5802d2557d357ebf24
+dataset: ../dataset
+threshold: 0.80
+evaluation_thresholds: [0.00, 0.60, 0.70, 0.80, 0.90]
+seed: 0
+batch_size: 2
+workers: 4
+amp: true

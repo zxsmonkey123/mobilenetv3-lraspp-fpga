@@ -1,0 +1,10 @@
+teacher_root: /root/autodl-tmp/code/VLTSeg
+checkpoint: /root/autodl-tmp/code/VLTSeg/checkpoints/vltseg_checkpoint_bdd100k_1.pth
+checkpoint_sha256: 7c12217efb22d5ec81c6d18784cceba39db56f4f896b6c5802d2557d357ebf24
+dataset: /root/autodl-tmp/dataset
+threshold: 0.80
+evaluation_thresholds: [0.00, 0.60, 0.70, 0.80, 0.90]
+seed: 0
+batch_size: 2
+workers: 4
+amp: true

@@ -3,10 +3,10 @@ set mhz 125
 source [file join $root scripts fpga_variant.tcl]
 set build [file join $root fpga build $build_name]
 set optimized [file join $build vivado system.runs impl_1 system_wrapper_opt.dcp]
-if {![file isfile $optimized]} {error "Missing v1.8 input: $optimized"}
+if {![file isfile $optimized]} {error "Missing release input: $optimized"}
 set hwdef [file join $build system.hwdef]
 foreach name {system.hwdef system.dcp system.bit system.hdf signoff_pass.txt} {
-    if {[file exists [file join $build $name]]} {error "Existing v1.8 output: $name"}
+    if {[file exists [file join $build $name]]} {error "Existing release output: $name"}
 }
 
 open_project [file join $build vivado system.xpr] -read_only
@@ -34,7 +34,7 @@ if {abs($actual - 125.0) > 0.02} {error "Unexpected FCLK0: $actual MHz"}
 set marker [open [file join $build acceptance.txt] w]
 puts $marker [format "requested_mhz=125\nactual_mhz=%.6f\nWNS_ns=%s\nWHS_ns=%s" $actual $margin(max) $margin(min)]
 close $marker
-if {$margin(max) < 0 || $margin(min) < 0} {error "v1.8 timing failed: $margin(max) / $margin(min) ns"}
+if {$margin(max) < 0 || $margin(min) < 0} {error "Release timing failed: $margin(max) / $margin(min) ns"}
 set bit [file join $build system.bit]
 write_bitstream -file $bit
 write_sysdef -hwdef $hwdef -bitfile $bit -file [file join $build system.hdf]

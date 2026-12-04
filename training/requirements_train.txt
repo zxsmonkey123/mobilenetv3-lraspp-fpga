@@ -1,0 +1,10 @@
+# Core training & evaluation dependencies (Stage 0 / Stage 1 / Stage 2 Student + PTQ)
+# Install PyTorch/torchvision matching your CUDA version first, e.g.:
+#   pip install torch>=2.6 torchvision
+numpy>=1.24
+pillow>=10.0
+pyyaml>=6.0
+scipy>=1.10
+matplotlib>=3.7
+# Optional: required only if re-running VLTSeg teacher pseudo-label generation (see training/VLTSeg/requirements.txt):
+#   mmengine, mmcv (CUDA), mmsegmentation, mmdetection, xformers, timm

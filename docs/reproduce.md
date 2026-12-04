@@ -1,6 +1,6 @@
 # 复现板测
 
-v1.8 复用 v1.7 的 ARM 固件和冻结 INT8 模型。将 v1.8 ZIP 解压到 `release/`。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+将主交付包解压到 `release/mobilenetv3-ax7021b`。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 [首页上板命令](../README.md#快速上板)。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
@@ -9,7 +9,7 @@ v1.8 复用 v1.7 的 ARM 固件和冻结 INT8 模型。将 v1.8 ZIP 解压到 `r
 ~~~powershell
 $python = 'python'
 $port = 'COM5'
-$package = 'release/mobilenetv3-ax7021b-v1.8'
+$package = 'release/mobilenetv3-ax7021b'
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
     & $python tools/run_board.py --package $package --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
@@ -21,4 +21,4 @@ foreach ($mode in 'smoke','batch','long') {
 
 按 [BDD100K 数据准备步骤](../README.md#获取与整理-bdd100k-数据集) 准备数据，再按 [模型文档](../models/README.md) 生成同规格参考。重建候选的同板 A/B 验收使用 `scripts/test_stem_ab.ps1`，参数见 [构建文档](build.md)。单图合成验证可直接使用签核包中的输入和参考。
 
-`evidence/hardware/` 保存 v1.3/v1.4 硬件基线的签核、仿真和融合对照。`evidence/v1.7/` 保存上一版签核。新验收证据见 [v1.8 证据索引](../evidence/v1.8/README.md)。回退时用 `--package release/mobilenetv3-ax7021b-v1.7` 完整加载原签核包。板测口径见 [验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
+`evidence/` 保存历次硬件基线、融合对照与最新首层流水化的签核与验收证据，最新证据索引见 [验收证据索引](../evidence/v1.8/README.md)。回退时用 `--package release/mobilenetv3-ax7021b-baseline` 完整加载基线签核包。板测口径见 [验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。

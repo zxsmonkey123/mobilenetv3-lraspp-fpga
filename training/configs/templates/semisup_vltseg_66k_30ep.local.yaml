@@ -1,0 +1,33 @@
+# 本地化模板：Stage 2 — 66,164 张伪标签 + 7K 真值半监督训练（30 epochs，第 25 轮对应部署源权重）
+# 注意：train_semisup_66k.py 复用 train_semisup_10k.py（含 Linux fcntl），推荐在 Linux / WSL2 + CUDA 环境运行
+dataset: ../dataset
+pilot: runs/pseudo_bdd4/pilot_10000
+data_audit: runs/bdd100k_audit/data_audit_v2
+pilot_audit: runs/pseudo_label_audit_v2/report/audit_summary.json
+historical_run: checkpoints/stage0_supervised/rare_ped_dice/run.json
+# 默认指向预置 Stage 1 检查点；若自训 Stage 1，请同步修改 stage1_run、checkpoint 与 student_sha256
+checkpoint: checkpoints/stage1_semisup_10k/best_recommended.pt
+student_sha256: bcad2e6c806325e728627c06b426bb0dbe97d73dd87f300694fba55df650f333
+teacher_sha256: 7c12217efb22d5ec81c6d18784cceba39db56f4f896b6c5802d2557d357ebf24
+epochs: 30
+half_batch: 16
+workers: 8
+seed: 0
+amp: true
+lambda_pseudo: [0.10, 0.14, 0.18, 0.22, 0.26, 0.30]
+pseudo_weights: null
+baseline_tolerance_pp: 0.02
+recommendation:
+  pedestrian_gain_pp: 0.5
+  max_miou_drop_pp: 0.2
+  max_other_class_drop_pp: 0.5
+  max_pedestrian_precision_drop_pp: 1.0
+
+stage1_run: runs/semisup_10k
+full_labels: runs/pseudo_bdd4/full_66164/dataset
+
+early_stopping:
+  min_epochs: 20
+  patience: 5
+  min_delta_pp: 0.05
+  milestones: [20, 25, 30]

@@ -2,7 +2,7 @@
 #include "line_layout.h"
 #include "maskpost.h"
 #include "inference.h"
-#include "../../release/mobilenetv3-ax7021b-v1.8/model/program.h"
+#include "../../release/mobilenetv3-ax7021b/model/program.h"
 #include "rgb_lut.h"
 
 #include <cstdio>

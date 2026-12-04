@@ -1,0 +1,9 @@
+dataset: /root/autodl-tmp/dataset
+pilot: /root/autodl-tmp/pseudo_bdd4/pseudo_labels/pilot_10000
+manifest: training_results/semi_supervised/pseudo_labels_66164_20261202-031745/dataset/manifest_full_66164.csv
+manifest_sha256: 2dca29c12b677889a7817e0d02a6c59bdfb24fbef79d154fbfaaf4cdfbfa0cb8
+checkpoint: training_results/semisupervised_vltseg_66k_30ep_20261202_172350/checkpoints/best_recommended.pt
+checkpoint_sha256: 5313fe457c23aaf487b8dc4e700aed3e25759ea2a9a1a88f722b8c7fda2fab41
+validation_sha256: cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef
+workers: 8
+

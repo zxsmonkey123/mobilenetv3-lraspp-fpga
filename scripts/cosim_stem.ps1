@@ -1,5 +1,5 @@
 param(
-    [ValidatePattern('^v18_[A-Za-z0-9_]+$')][string]$BuildId='v18_pipelined_stem',
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='pipelined_stem',
     [string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',
     [string]$Python='python'
 )
@@ -14,7 +14,7 @@ try {
     if ((Test-Path -LiteralPath "fpga/build/$project") -or (Test-Path -LiteralPath "$build/stem_cosim.log")) {
         throw "Existing stem test: $BuildId"
     }
-    $package=(Resolve-Path -LiteralPath 'release/mobilenetv3-ax7021b-v1.8').Path
+    $package=(Resolve-Path -LiteralPath 'release/mobilenetv3-ax7021b').Path
     $env:MOBILENET_FROZEN_WEIGHTS=Join-Path $package 'model/weights.bin'
     $env:MOBILENET_FROZEN_TRACE=Join-Path $package 'smoke_test/fixed_trace.bin'
     $env:MOBILENET_VECTOR_PACKAGE=Join-Path $package 'model'

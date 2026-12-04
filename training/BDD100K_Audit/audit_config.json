@@ -1,0 +1,9 @@
+{
+  "images10k": "/root/autodl-tmp/dataset/bdd100k_images_10k",
+  "images100k": "/root/autodl-tmp/dataset/bdd100k_images_100k",
+  "seg_maps": "/root/autodl-tmp/dataset/bdd100k_seg_maps",
+  "output": "report",
+  "phash_threshold": 6,
+  "workers": 8,
+  "cache": true
+}
