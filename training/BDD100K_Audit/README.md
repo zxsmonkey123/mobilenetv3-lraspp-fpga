@@ -1,10 +1,15 @@
 # BDD100K remote audit
 
 Run from Windows PowerShell 5.1 or newer with Windows OpenSSH Client installed
-(ssh.exe and scp.exe). The server needs bash, base64, Python 3.10+, Pillow and
-NumPy 2 with bitwise_count. Use an existing SSH key when available. Otherwise
-respond to OpenSSH's interactive authentication prompts. The script never takes
-a password argument.
+(ssh.exe and scp.exe). The server needs bash, base64, Python 3.11+ (for
+`hashlib.file_digest`), Pillow and NumPy 2+ with `bitwise_count`. Use an existing
+SSH key when available. Otherwise respond to OpenSSH's interactive authentication
+prompts. The script never takes a password argument.
+
+For local execution on Linux/WSL2 without SSH, edit `audit_config.local.json` and run:
+
+    mkdir -p ../runs/bdd100k_audit
+    python audit_bdd100k_full.py audit_config.local.json
 
 From this directory run the command below with your SSH connection values.
 

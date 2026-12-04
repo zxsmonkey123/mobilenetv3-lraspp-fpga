@@ -1,0 +1,90 @@
+{
+  "config": {
+    "dataset": "/root/autodl-tmp/dataset",
+    "pilot": "/root/autodl-tmp/pseudo_bdd4/pseudo_labels/pilot_10000",
+    "data_audit": "/root/autodl-tmp/bdd100k_audit/20261201-210008-09d7b248/data_audit_v2",
+    "pilot_audit": "training_results/semi_supervised/pseudo_label_audit_v2/20261202-012212/report/audit_summary.json",
+    "historical_run": "training_results/bdd4-20261201-181804/rare_ped_dice/run.json",
+    "checkpoint": "training_results/semisupervised_vltseg_10k_20261202-020715/checkpoints/best_recommended.pt",
+    "student_sha256": "bcad2e6c806325e728627c06b426bb0dbe97d73dd87f300694fba55df650f333",
+    "teacher_sha256": "7c12217efb22d5ec81c6d18784cceba39db56f4f896b6c5802d2557d357ebf24",
+    "epochs": 30,
+    "half_batch": 16,
+    "workers": 8,
+    "seed": 0,
+    "amp": true,
+    "lambda_pseudo": [
+      0.1,
+      0.14,
+      0.18,
+      0.22,
+      0.26,
+      0.3
+    ],
+    "pseudo_weights": null,
+    "baseline_tolerance_pp": 0.02,
+    "recommendation": {
+      "pedestrian_gain_pp": 0.5,
+      "max_miou_drop_pp": 0.2,
+      "max_other_class_drop_pp": 0.5,
+      "max_pedestrian_precision_drop_pp": 1.0
+    },
+    "stage1_run": "training_results/semisupervised_vltseg_10k_20261202-020715",
+    "full_labels": "training_results/semi_supervised/pseudo_labels_66164_20261202-031745/dataset",
+    "early_stopping": {
+      "min_epochs": 20,
+      "patience": 5,
+      "min_delta_pp": 0.05
+    },
+    "milestones": [
+      20,
+      25,
+      30
+    ]
+  },
+  "historical": {
+    "experiment": "rare_ped_dice",
+    "settings": {
+      "rare_crop": true,
+      "estimate_weights": true,
+      "dice": 0.25,
+      "ped_dice": 0.1
+    },
+    "dataset": "/root/autodl-tmp/dataset",
+    "initialization": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/work_dirs/bdd4/mobilenetv3_small_lraspp_bdd4_320x576_ped15_e20_seed0_b32w8/best.pt",
+    "initial_sha256": "3cf26bdb8fceb76069035f559a7b685983cef9497c0b1f55917a35d771115f27",
+    "val_id_sha256": "cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef",
+    "train_images": 7000,
+    "val_images": 1000,
+    "train_limit": null,
+    "val_limit": null,
+    "epochs": 20,
+    "seed": 0,
+    "batch_size": 32,
+    "workers": 8,
+    "amp": true,
+    "backbone_lr": 2e-05,
+    "head_lr": 0.0001,
+    "poly_power": 0.9,
+    "weight_decay": 0.0001,
+    "rare_crop_probability": 0.3,
+    "rare_crop_classes": [
+      "person",
+      "rider"
+    ],
+    "ce_weights": [
+      0.75,
+      0.8520975334659601,
+      1.2672218272150955,
+      2.0
+    ],
+    "class_pixel_counts": [
+      3210559866,
+      1387754299,
+      627459802,
+      17521779
+    ]
+  },
+  "manifest_sha256": "2dca29c12b677889a7817e0d02a6c59bdfb24fbef79d154fbfaaf4cdfbfa0cb8",
+  "val_sha256": "cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef"
+}

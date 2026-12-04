@@ -5,11 +5,13 @@ param(
     [Parameter(Mandatory)][string]$Reference,
     [string]$Port='COM5',
     [string]$Python='python',
-    [string]$ModelPython=$Python
+    [string]$ModelPython=$Python,
+    [string]$Firmware=''
 )
 $ErrorActionPreference='Stop'
 $Baseline=(Resolve-Path -LiteralPath $Baseline).Path
 $Reference=(Resolve-Path -LiteralPath $Reference).Path
+if ($Firmware) { $Firmware=(Resolve-Path -LiteralPath $Firmware).Path }
 Push-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
 try {
     & $Python -B tools/package_release.py check-build $BuildId
@@ -28,6 +30,12 @@ try {
     Copy-Item -Recurse -LiteralPath $template -Destination $package
     foreach ($name in @('system.bit','system.hdf','ps7_init.tcl','acceptance.txt','signoff_pass.txt')) {
         Copy-Item -LiteralPath "$build/$name" -Destination "$package/$name"
+    }
+    if ($Firmware) {
+        Copy-Item -LiteralPath $Firmware -Destination "$package/mobilenet.elf"
+        Write-Host "Using custom ARM firmware ELF: $Firmware"
+    } else {
+        Write-Host "Using signed template ARM firmware ELF from $template (pass -Firmware to test a newly built ELF)"
     }
     $manifest=Get-Content -LiteralPath "$package/manifest.json" -Raw | ConvertFrom-Json
     $checksums=foreach ($entry in ($manifest.sha256.PSObject.Properties | Sort-Object Name -CaseSensitive)) {

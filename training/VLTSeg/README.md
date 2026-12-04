@@ -59,7 +59,7 @@ The symbolic links to `/CHECKPOINTS` and `/DATA` are required so that the config
 
 To train the model, you will need to download the relevant datasets and, in most cases, reformat them to be compatible with MMSegmentation and the Cityscapes labels. To this end, we use the excellent guidance and converter scripts from the [HRDA repository](https://github.com/lhoyer/HRDA/tree/master?tab=readme-ov-file#setup-datasets). 
 
-We have copied the scripts into [`tools/dataset_converters`](tools/dataset_converters) and use them in the following instructions. Please note that the converter scripts make use of various IO helper methods defined in an [older version of MMCV](https://github.com/open-mmlab/mmcv/tree/v1.3.7), that are no longer present in the latest version. As such, **you will need to set up a separate virtual environment to run the scripts**. You can find the instructions [here](tools/dataset_converters/README.md). Once you have done so, continue with the steps below.
+We have copied the scripts into [`tools/dataset_converters`](https://github.com/VLTSeg/VLTSeg/tree/main/tools/dataset_converters) in the upstream repository and use them in the following instructions. Please note that the converter scripts make use of various IO helper methods defined in an [older version of MMCV](https://github.com/open-mmlab/mmcv/tree/v1.3.7), that are no longer present in the latest version. As such, **you will need to set up a separate virtual environment to run the scripts**. You can find the instructions [here](https://github.com/VLTSeg/VLTSeg/blob/main/tools/dataset_converters/README.md). Once you have done so, continue with the steps below.
 
 ```
 ### Activate the prepared virtual environment
@@ -171,7 +171,7 @@ If you want to employ test time augmentations, simply add the flag `--tta` at th
 
 ### Training & Testing on a Slurm Cluster
 
-If you are working on a computing cluster running Slurm, we have provided examples of `.sbatch` scripts, which contain all the same options discussed above, namely [`tools/slurm_train.sbatch`](tools/slurm_train.sbatch) and [`tools/slurm_test.sbatch`](tools/slurm_test.sbatch). In that case you would simply run
+If you are working on a computing cluster running Slurm, upstream provides examples of `.sbatch` scripts, which contain all the same options discussed above, namely [`tools/slurm_train.sbatch`](https://github.com/VLTSeg/VLTSeg/blob/main/tools/slurm_train.sbatch) and [`tools/slurm_test.sbatch`](https://github.com/VLTSeg/VLTSeg/blob/main/tools/slurm_test.sbatch). In that case you would simply run
 
 ```
 sbatch slurm_train.sbatch

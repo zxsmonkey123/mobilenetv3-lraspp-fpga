@@ -1,0 +1,18 @@
+# 本地化模板：10K Pilot 伪标签审计与吞吐基准（audit + benchmark）
+# 运行前请确保已完成 generate_pseudo_labels 与 evaluate_pseudo_labels，且日志已保存至 generation_log
+evaluation: runs/pseudo_bdd4/evaluation_10000/evaluation.json
+generation_log: runs/pseudo_bdd4/logs/pilot_10000.log
+audit_manifest: runs/bdd100k_audit/data_audit_v2/unlabeled_train_clean.csv
+expected_size: [1280, 720]
+audit_workers: 8
+sample_seed: 0
+samples: 500
+# 默认仅校验与 66K 扩展脚本一致的 batch_size=2；如需测试更大批大小，可改为 [8, 16, 24, 32]
+batch_sizes: [2]
+warmup_batches: 1
+max_seconds_per_profile: 1200
+consistency:
+  min_mask_agreement: 0.9999
+  min_pedestrian_agreement: 0.999
+  max_confidence_mae: 0.0001
+  max_ignore_delta_ratio: 0.0001

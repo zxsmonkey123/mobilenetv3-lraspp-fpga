@@ -1,10 +1,10 @@
 # 复现板测
 
-将主交付包解压到 `release/mobilenetv3-ax7021b`。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 下载主交付包 `mobilenetv3-ax7021b-v2.0.zip` 解压到 `release/mobilenetv3-ax7021b`（如需同板回退对照，另下载同一 Release 中的 `mobilenetv3-ax7021b-baseline.zip` 解压到 `release/mobilenetv3-ax7021b-baseline`）。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
 
 合成单图使用 [首页上板命令](../README.md#快速上板)。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
 
-使用 BDD100K 输入和对应的定点参考时，将 `--baseline` 和 `--reference` 分别指向按模型文档生成的目录。两者须使用相同的帧顺序。
+使用 BDD100K 输入和对应的定点参考时，将 `--baseline` 和 `--reference` 分别指向按模型文档生成的目录。两者须使用相同的帧顺序，且 `--package` 中的模型权重哈希须与 `--reference` 匹配（自训新权重请先按 [构建文档](build.md#ddr-模型程序与权重替换) 运行 `tools/package_release.py pack-model` 装配配套交付包）。
 
 ~~~powershell
 $python = 'python'

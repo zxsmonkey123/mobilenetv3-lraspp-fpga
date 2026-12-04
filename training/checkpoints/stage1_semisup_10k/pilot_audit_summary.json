@@ -1,0 +1,40 @@
+{
+  "pilot": "/root/autodl-tmp/pseudo_bdd4/pseudo_labels/pilot_10000",
+  "manifests": 10000,
+  "images_read": 10000,
+  "mask_png": 10000,
+  "confidence_png": 10000,
+  "valid_pairs": 10000,
+  "anomalies": 0,
+  "counts_match_saved": true,
+  "generation_log": {
+    "path": "/root/autodl-tmp/pseudo_bdd4/pseudo_labels/logs/pilot_10000.log",
+    "exists": true,
+    "last_lines": [
+      "9922/10000 saved, 0 errors, 1.22 end-to-end FPS, ETA 64s, peak VRAM 5.32 GiB",
+      "9942/10000 saved, 0 errors, 1.22 end-to-end FPS, ETA 47s, peak VRAM 5.32 GiB",
+      "9962/10000 saved, 0 errors, 1.22 end-to-end FPS, ETA 31s, peak VRAM 5.32 GiB",
+      "9982/10000 saved, 0 errors, 1.22 end-to-end FPS, ETA 15s, peak VRAM 5.32 GiB",
+      "10000/10000 saved, 0 errors, 1.22 end-to-end FPS, ETA 0s, peak VRAM 5.32 GiB"
+    ],
+    "suspicious_lines": [],
+    "failed_files": {}
+  },
+  "histogram": {
+    "other": 4726266088,
+    "road": 1761571467,
+    "vehicle": 757642827,
+    "pedestrian": 14441387,
+    "ignored": 1956078231
+  },
+  "class_ratios": {
+    "other": 0.5128326918402778,
+    "road": 0.1911427373046875,
+    "vehicle": 0.08220950813802083,
+    "pedestrian": 0.0015669907769097222,
+    "ignored": 0.21224807194010417
+  },
+  "complete": true,
+  "png_bytes": 8886678304,
+  "estimated_remaining_png_bytes": 49911140027
+}

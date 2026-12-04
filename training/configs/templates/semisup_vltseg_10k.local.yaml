@@ -3,7 +3,7 @@
 dataset: ../dataset
 pilot: runs/pseudo_bdd4/pilot_10000
 data_audit: runs/bdd100k_audit/data_audit_v2
-pilot_audit: runs/pseudo_label_audit_v2/report/audit_summary.json
+pilot_audit: runs/pseudo_label_audit/report/audit_summary.json
 # 默认指向预置的 Stage 0 监督基线；若从头自训 Stage 0，请改为你的 rare_ped_dice/run.json 与 best_pedestrian.pt，并更新 student_sha256
 historical_run: checkpoints/stage0_supervised/rare_ped_dice/run.json
 checkpoint: checkpoints/stage0_supervised/rare_ped_dice/best_pedestrian.pt

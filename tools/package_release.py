@@ -4,9 +4,12 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import struct
 import zlib
 from zipfile import ZipFile
+
+from program_binary import encode_program, export_program
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "fpga/build"
@@ -164,13 +167,62 @@ def board_gate(package, run, reload_run):
     print(f"{manifest['version']} board evidence passed the release gate")
 
 
+def pack_model(template, model_dir, out_dir, firmware=None):
+    template, model_dir, out_dir = Path(template).resolve(), Path(model_dir).resolve(), Path(out_dir).resolve()
+    require(template.is_dir() and (template / "manifest.json").is_file(), f"Invalid template package: {template}")
+    require(model_dir.is_dir() and (model_dir / "weights.bin").is_file() and (model_dir / "graph.json").is_file(),
+            f"Expected weights.bin and graph.json in {model_dir}")
+    require(not out_dir.exists(), f"Output package already exists: {out_dir}")
+    shutil.copytree(template, out_dir)
+    dst_model = out_dir / "model"
+    # Verify RGB LUT matches the bitstream-embedded lookup table
+    expected_table = (template / "model/rgb_lut.h").read_text(encoding="utf-8").split("=", 1)[1]
+    expected_rgb = bytes(map(int, re.findall(r"\b\d+\b", expected_table)))
+    new_weights = (model_dir / "weights.bin").read_bytes()
+    require(len(expected_rgb) == 768 and new_weights[:768] == expected_rgb,
+            "New model RGB LUT differs from the bitstream table")
+    for name in ("weights.bin", "graph.json", "program.bin", "program.h", "rgb_lut.h", "framework_parameters.npz"):
+        src = model_dir / name
+        if src.is_file():
+            shutil.copy2(src, dst_model / name)
+    graph = read(dst_model / "graph.json")
+    if not (dst_model / "program.bin").is_file() or (dst_model / "program.bin").read_bytes() != encode_program(graph):
+        export_program(dst_model, graph)
+        (dst_model / "graph.json").write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
+    if firmware is not None:
+        fw_path = Path(firmware).resolve()
+        require(fw_path.is_file() and fw_path.read_bytes()[:6] == b"\x7fELF\x01\x01",
+                f"Expected a 32-bit little-endian ARM ELF: {fw_path}")
+        shutil.copy2(fw_path, out_dir / "mobilenet.elf")
+    manifest = read(out_dir / "manifest.json")
+    manifest["sha256"] = {name: digest(out_dir / name) for name in sorted(manifest["sha256"])}
+    if "checkpoint_sha256" in graph:
+        manifest["model_checkpoint_sha256"] = graph["checkpoint_sha256"]
+    manifest_path = out_dir / "manifest.json"
+    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    sums = [f"{manifest['sha256'][name]}  {name}" for name in sorted(manifest["sha256"])]
+    sums.append(f"{digest(manifest_path)}  manifest.json")
+    (out_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
+    print(f"Packed model deployment directory at {out_dir}")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("action", choices=("record-ip", "check-ip", "record-build", "record-cosim",
-                                           "check-build", "check-board"))
-    parser.add_argument("target")
+                                           "check-build", "check-board", "pack-model"))
+    parser.add_argument("target", nargs="?")
     parser.add_argument("evidence", nargs="*", type=Path)
+    parser.add_argument("--template", type=Path, default=ROOT / "release/mobilenetv3-ax7021b")
+    parser.add_argument("--model", type=Path)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--firmware", type=Path)
     args = parser.parse_args()
+    if args.action == "pack-model":
+        require(args.model is not None and args.out is not None,
+                "pack-model requires --model <ptq_dir> and --out <package_dir>")
+        pack_model(args.template, args.model, args.out, args.firmware)
+        return
+    require(args.target is not None, f"{args.action} requires a target argument")
     if args.action == "check-board":
         require(len(args.evidence) == 2, "Expected board run and resident reload evidence directories")
         board_gate(Path(args.target), *args.evidence)

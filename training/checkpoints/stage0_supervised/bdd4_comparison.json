@@ -1,0 +1,670 @@
+{
+  "validation_images": 1000,
+  "candidate": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_ped_dice/best_pedestrian.pt",
+  "recommended": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_ped_dice/best_pedestrian.pt",
+  "results": [
+    {
+      "mIoU": 73.89603738845595,
+      "per_class_iou": {
+        "Other": 94.96297010504769,
+        "Road": 91.0466755272603,
+        "Vehicle": 82.02623722577634,
+        "Pedestrian": 27.54826669573945
+      },
+      "pixel_accuracy": 95.86380004882812,
+      "precision": {
+        "Other": 97.2219009399414,
+        "Road": 94.57389068603516,
+        "Vehicle": 92.19412994384766,
+        "Pedestrian": 53.46638870239258
+      },
+      "recall": {
+        "Other": 97.61172485351562,
+        "Road": 96.06485748291016,
+        "Vehicle": 88.14810180664062,
+        "Pedestrian": 36.23637008666992
+      },
+      "confusion": [
+        [
+          483569972,
+          7441295,
+          3984165,
+          406117
+        ],
+        [
+          4786540,
+          190456336,
+          2943091,
+          72116
+        ],
+        [
+          8126098,
+          3346400,
+          87330664,
+          269491
+        ],
+        [
+          905324,
+          139604,
+          466835,
+          859123
+        ]
+      ],
+      "profile": "original",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/work_dirs/bdd4/mobilenetv3_small_lraspp_bdd4_320x576_seed0_b32w8/best.pt",
+      "epoch": 70
+    },
+    {
+      "mIoU": 73.99421589687843,
+      "per_class_iou": {
+        "Other": 94.97219081673674,
+        "Road": 90.9898725202482,
+        "Vehicle": 82.46839435602682,
+        "Pedestrian": 27.54640589450193
+      },
+      "pixel_accuracy": 95.88784790039062,
+      "precision": {
+        "Other": 97.12167358398438,
+        "Road": 95.16429138183594,
+        "Vehicle": 91.70826721191406,
+        "Pedestrian": 53.281455993652344
+      },
+      "recall": {
+        "Other": 97.72271728515625,
+        "Road": 95.40081787109375,
+        "Vehicle": 89.11293029785156,
+        "Pedestrian": 36.318572998046875
+      },
+      "confusion": [
+        [
+          484119849,
+          6632084,
+          4208533,
+          441083
+        ],
+        [
+          5737419,
+          189139820,
+          3301736,
+          79108
+        ],
+        [
+          7704793,
+          2846494,
+          88286547,
+          234819
+        ],
+        [
+          905298,
+          132429,
+          472087,
+          861072
+        ]
+      ],
+      "profile": "weighted",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/work_dirs/bdd4/mobilenetv3_small_lraspp_bdd4_320x576_ped15_e20_seed0_b32w8/best.pt",
+      "epoch": 3
+    },
+    {
+      "mIoU": 73.96982725644013,
+      "per_class_iou": {
+        "Other": 95.00302571191983,
+        "Road": 91.07039398652712,
+        "Vehicle": 82.48279741830935,
+        "Pedestrian": 27.323091909004198
+      },
+      "pixel_accuracy": 95.91047668457031,
+      "precision": {
+        "Other": 97.14817810058594,
+        "Road": 95.16646575927734,
+        "Vehicle": 91.73382568359375,
+        "Pedestrian": 53.62458038330078
+      },
+      "recall": {
+        "Other": 97.7285385131836,
+        "Road": 95.48712921142578,
+        "Vehicle": 89.10562133789062,
+        "Pedestrian": 35.77700424194336
+      },
+      "confusion": [
+        [
+          484148671,
+          6699871,
+          4144555,
+          408452
+        ],
+        [
+          5502423,
+          189310965,
+          3364829,
+          79866
+        ],
+        [
+          7764986,
+          2783111,
+          88279309,
+          245247
+        ],
+        [
+          944991,
+          132160,
+          445503,
+          848232
+        ]
+      ],
+      "profile": "baseline",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/baseline/best.pt",
+      "epoch": 1
+    },
+    {
+      "mIoU": 73.86505422487642,
+      "per_class_iou": {
+        "Other": 94.96796513027081,
+        "Road": 90.82959418246325,
+        "Vehicle": 82.620578481134,
+        "Pedestrian": 27.0420791056376
+      },
+      "pixel_accuracy": 95.87370300292969,
+      "precision": {
+        "Other": 97.23845672607422,
+        "Road": 95.0328140258789,
+        "Vehicle": 91.23554992675781,
+        "Pedestrian": 55.56724548339844
+      },
+      "recall": {
+        "Other": 97.60031127929688,
+        "Road": 95.35665130615234,
+        "Vehicle": 89.7433853149414,
+        "Pedestrian": 34.50275421142578
+      },
+      "confusion": [
+        [
+          483513418,
+          6895533,
+          4638764,
+          353834
+        ],
+        [
+          5705277,
+          189052265,
+          3426564,
+          73977
+        ],
+        [
+          7085137,
+          2850066,
+          88911154,
+          226296
+        ],
+        [
+          941214,
+          135820,
+          475831,
+          818021
+        ]
+      ],
+      "profile": "aug_geometry",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/aug_geometry/best.pt",
+      "epoch": 14
+    },
+    {
+      "mIoU": 73.78955130456703,
+      "per_class_iou": {
+        "Other": 94.89663782404601,
+        "Road": 90.65354836474452,
+        "Vehicle": 82.49592683665173,
+        "Pedestrian": 27.112092192825838
+      },
+      "pixel_accuracy": 95.8161392211914,
+      "precision": {
+        "Other": 97.14823150634766,
+        "Road": 95.02626037597656,
+        "Vehicle": 91.27196502685547,
+        "Pedestrian": 54.06440353393555
+      },
+      "recall": {
+        "Other": 97.61589050292969,
+        "Road": 95.16919708251953,
+        "Vehicle": 89.56124877929688,
+        "Pedestrian": 35.226829528808594
+      },
+      "confusion": [
+        [
+          483590651,
+          6904617,
+          4527658,
+          378623
+        ],
+        [
+          6000057,
+          188680627,
+          3498234,
+          79165
+        ],
+        [
+          7253463,
+          2836659,
+          88730705,
+          251826
+        ],
+        [
+          942175,
+          134388,
+          459135,
+          835188
+        ]
+      ],
+      "profile": "aug_geometry",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/aug_geometry/best_pedestrian.pt",
+      "epoch": 7
+    },
+    {
+      "mIoU": 73.98256809197451,
+      "per_class_iou": {
+        "Other": 95.00865310434189,
+        "Road": 91.074634715536,
+        "Vehicle": 82.5406851709795,
+        "Pedestrian": 27.30629937704066
+      },
+      "pixel_accuracy": 95.91275024414062,
+      "precision": {
+        "Other": 97.2475814819336,
+        "Road": 95.06198120117188,
+        "Vehicle": 91.53034973144531,
+        "Pedestrian": 52.68670654296875
+      },
+      "recall": {
+        "Other": 97.63409423828125,
+        "Road": 95.59723663330078,
+        "Vehicle": 89.36630249023438,
+        "Pedestrian": 36.177528381347656
+      },
+      "confusion": [
+        [
+          483680772,
+          6863780,
+          4413699,
+          443298
+        ],
+        [
+          5324748,
+          189529252,
+          3325827,
+          78256
+        ],
+        [
+          7442420,
+          2843964,
+          88537573,
+          248696
+        ],
+        [
+          922567,
+          137398,
+          453193,
+          857728
+        ]
+      ],
+      "profile": "aug_color",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/aug_color/best.pt",
+      "epoch": 2
+    },
+    {
+      "mIoU": 74.07179549312633,
+      "per_class_iou": {
+        "Other": 94.93086660417282,
+        "Road": 90.96529337281237,
+        "Vehicle": 82.4169712796051,
+        "Pedestrian": 27.974050715915
+      },
+      "pixel_accuracy": 95.84644317626953,
+      "precision": {
+        "Other": 97.3479995727539,
+        "Road": 95.10748291015625,
+        "Vehicle": 90.74220275878906,
+        "Pedestrian": 47.761985778808594
+      },
+      "recall": {
+        "Other": 97.45109558105469,
+        "Road": 95.43092346191406,
+        "Vehicle": 89.98313903808594,
+        "Pedestrian": 40.305904388427734
+      },
+      "confusion": [
+        [
+          482774239,
+          6850441,
+          5128346,
+          648523
+        ],
+        [
+          5485427,
+          189199516,
+          3498342,
+          74798
+        ],
+        [
+          6841169,
+          2760959,
+          89148684,
+          321841
+        ],
+        [
+          825349,
+          121399,
+          468531,
+          955607
+        ]
+      ],
+      "profile": "rare_crop",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_crop/best.pt",
+      "epoch": 1
+    },
+    {
+      "mIoU": 74.22529683334204,
+      "per_class_iou": {
+        "Other": 94.96561206245029,
+        "Road": 91.05095770822858,
+        "Vehicle": 82.3622303654098,
+        "Pedestrian": 28.522387197279542
+      },
+      "pixel_accuracy": 95.84479522705078,
+      "precision": {
+        "Other": 97.73332214355469,
+        "Road": 95.34257507324219,
+        "Vehicle": 88.7666244506836,
+        "Pedestrian": 46.986785888671875
+      },
+      "recall": {
+        "Other": 97.10432434082031,
+        "Road": 95.2892074584961,
+        "Vehicle": 91.94562530517578,
+        "Pedestrian": 42.0563850402832
+      },
+      "confusion": [
+        [
+          481056323,
+          7039814,
+          6547963,
+          757449
+        ],
+        [
+          4841290,
+          188918561,
+          4418235,
+          79997
+        ],
+        [
+          5593485,
+          2098642,
+          91092976,
+          287550
+        ],
+        [
+          722116,
+          90088,
+          561573,
+          997109
+        ]
+      ],
+      "profile": "rare_weighted",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_weighted/best.pt",
+      "epoch": 17
+    },
+    {
+      "mIoU": 74.22122739240326,
+      "per_class_iou": {
+        "Other": 94.9470088356271,
+        "Road": 91.05947177120458,
+        "Vehicle": 82.32375086408364,
+        "Pedestrian": 28.554678098697767
+      },
+      "pixel_accuracy": 95.83595275878906,
+      "precision": {
+        "Other": 97.77003479003906,
+        "Road": 95.2504653930664,
+        "Vehicle": 88.72097778320312,
+        "Pedestrian": 46.91340637207031
+      },
+      "recall": {
+        "Other": 97.0486831665039,
+        "Road": 95.39075469970703,
+        "Vehicle": 91.94664764404297,
+        "Pedestrian": 42.185787200927734
+      },
+      "confusion": [
+        [
+          480780644,
+          7150024,
+          6707160,
+          763721
+        ],
+        [
+          4744651,
+          189119868,
+          4312588,
+          80976
+        ],
+        [
+          5504675,
+          2186899,
+          91093989,
+          287090
+        ],
+        [
+          716466,
+          93293,
+          560950,
+          1000177
+        ]
+      ],
+      "profile": "rare_weighted",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_weighted/best_pedestrian.pt",
+      "epoch": 20
+    },
+    {
+      "mIoU": 74.33029785770235,
+      "per_class_iou": {
+        "Other": 94.96945571070108,
+        "Road": 91.0507562418589,
+        "Vehicle": 82.43223542236807,
+        "Pedestrian": 28.86874405588137
+      },
+      "pixel_accuracy": 95.85094451904297,
+      "precision": {
+        "Other": 97.70724487304688,
+        "Road": 95.32489776611328,
+        "Vehicle": 89.00550842285156,
+        "Pedestrian": 46.2255744934082
+      },
+      "recall": {
+        "Other": 97.13410186767578,
+        "Road": 95.30665588378906,
+        "Vehicle": 91.7774887084961,
+        "Pedestrian": 43.46598434448242
+      },
+      "confusion": [
+        [
+          481203815,
+          7032916,
+          6368689,
+          796129
+        ],
+        [
+          4894339,
+          188953152,
+          4322567,
+          88025
+        ],
+        [
+          5688786,
+          2142802,
+          90926400,
+          314665
+        ],
+        [
+          708569,
+          91276,
+          540512,
+          1030529
+        ]
+      ],
+      "profile": "rare_dice",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_dice/best.pt",
+      "epoch": 17
+    },
+    {
+      "mIoU": 74.32009223520853,
+      "per_class_iou": {
+        "Other": 94.95239841924926,
+        "Road": 91.05771730623992,
+        "Vehicle": 82.39610847935154,
+        "Pedestrian": 28.87414473599341
+      },
+      "pixel_accuracy": 95.84303283691406,
+      "precision": {
+        "Other": 97.74242401123047,
+        "Road": 95.23068237304688,
+        "Vehicle": 88.96695709228516,
+        "Pedestrian": 46.283329010009766
+      },
+      "recall": {
+        "Other": 97.0815200805664,
+        "Road": 95.40865325927734,
+        "Vehicle": 91.77369689941406,
+        "Pedestrian": 43.427268981933594
+      },
+      "confusion": [
+        [
+          480943360,
+          7144586,
+          6517641,
+          795962
+        ],
+        [
+          4798575,
+          189155379,
+          4216202,
+          87927
+        ],
+        [
+          5605149,
+          2233777,
+          90922644,
+          311083
+        ],
+        [
+          704692,
+          94853,
+          541730,
+          1029611
+        ]
+      ],
+      "profile": "rare_dice",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_dice/best_pedestrian.pt",
+      "epoch": 20
+    },
+    {
+      "mIoU": 74.35630654897071,
+      "per_class_iou": {
+        "Other": 94.96237292526855,
+        "Road": 91.03287455197486,
+        "Vehicle": 82.4131271868614,
+        "Pedestrian": 29.01685153177803
+      },
+      "pixel_accuracy": 95.8470687866211,
+      "precision": {
+        "Other": 97.69986724853516,
+        "Road": 95.3115463256836,
+        "Vehicle": 88.99200439453125,
+        "Pedestrian": 47.03218460083008
+      },
+      "recall": {
+        "Other": 97.13398742675781,
+        "Road": 95.3004150390625,
+        "Vehicle": 91.76815795898438,
+        "Pedestrian": 43.10215759277344
+      },
+      "confusion": [
+        [
+          481203272,
+          7046798,
+          6401271,
+          750208
+        ],
+        [
+          4922303,
+          188940773,
+          4306442,
+          88565
+        ],
+        [
+          5692350,
+          2151051,
+          90917154,
+          312098
+        ],
+        [
+          714261,
+          96311,
+          538411,
+          1021903
+        ]
+      ],
+      "profile": "rare_ped_dice",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_ped_dice/best.pt",
+      "epoch": 17
+    },
+    {
+      "mIoU": 74.35469883376948,
+      "per_class_iou": {
+        "Other": 94.94327939939873,
+        "Road": 91.03849557865239,
+        "Vehicle": 82.36656855461703,
+        "Pedestrian": 29.070451802409732
+      },
+      "pixel_accuracy": 95.83744812011719,
+      "precision": {
+        "Other": 97.73645782470703,
+        "Road": 95.21966552734375,
+        "Vehicle": 88.93230438232422,
+        "Pedestrian": 47.1210823059082
+      },
+      "recall": {
+        "Other": 97.07787322998047,
+        "Road": 95.39861297607422,
+        "Vehicle": 91.77392578125,
+        "Pedestrian": 43.14572525024414
+      },
+      "confusion": [
+        [
+          480925302,
+          7158044,
+          6566706,
+          751497
+        ],
+        [
+          4825970,
+          189135467,
+          4208424,
+          88222
+        ],
+        [
+          5604040,
+          2237534,
+          90922867,
+          308212
+        ],
+        [
+          708035,
+          99626,
+          540289,
+          1022936
+        ]
+      ],
+      "profile": "rare_ped_dice",
+      "checkpoint": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/training_results/bdd4-20261201-181804/rare_ped_dice/best_pedestrian.pt",
+      "epoch": 20
+    }
+  ]
+}

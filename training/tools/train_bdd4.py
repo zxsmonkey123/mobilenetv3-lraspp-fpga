@@ -132,6 +132,10 @@ def main():
     parser.add_argument('experiment', choices=EXPERIMENTS)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--dataset-root', type=Path, default=DATASET_ROOT)
+    parser.add_argument('--init', type=Path, default=None,
+                        help='Custom initial BDD4 checkpoint (defaults to historical ped15 checkpoint)')
+    parser.add_argument('--init-sha256', type=str, default=None,
+                        help='Optional SHA-256 verification digest for --init')
     parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--batch-size', type=int, default=32)
     parser.add_argument('--workers', type=int, default=8)
@@ -170,8 +174,11 @@ def main():
     train = DataLoader(train_data, batch_size=args.batch_size, num_workers=args.workers,
                        shuffle=True, generator=torch.Generator(), pin_memory=True)
     val = DataLoader(val_data, batch_size=1, num_workers=args.workers, pin_memory=True)
+    init_path = args.init.resolve() if args.init is not None else INITIAL
+    expected_init_sha = args.init_sha256 if args.init is not None else INITIAL_SHA
+    init_digest = expected_init_sha if expected_init_sha is not None else file_digest(init_path)
     config = dict(experiment=args.experiment, settings=settings, dataset=str(args.dataset_root.resolve()),
-                  initialization=str(INITIAL), initial_sha256=INITIAL_SHA, val_id_sha256=VAL_SHA,
+                  initialization=str(init_path), initial_sha256=init_digest, val_id_sha256=VAL_SHA,
                   train_images=len(train_data), val_images=len(val_data),
                   train_limit=args.limit_train, val_limit=args.limit_val,
                   epochs=args.epochs, seed=args.seed, batch_size=args.batch_size,
@@ -188,7 +195,7 @@ def main():
         start, history, best = state['epoch'], state['history'], state['best']
         publish_epoch(args.out, state)
     else:
-        model, state = load_checkpoint(INITIAL, INITIAL_SHA)
+        model, state = load_checkpoint(init_path, expected_init_sha)
         weights, counts = HISTORICAL_WEIGHTS, None
         if settings.get('estimate_weights'):
             print('Counting valid BDD4 pixels from training masks...', flush=True)

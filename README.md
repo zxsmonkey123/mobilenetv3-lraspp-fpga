@@ -33,7 +33,7 @@ This project trains, quantizes, and deploys INT8 MobileNetV3-Small + LR-ASPP for
 
 ## 快速上板
 
-需要 Windows、Python 3.11、Xilinx SDK 2018.3、JTAG 和板端串口。下载 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 中的 ZIP 和 SHA-256 校验文件，将 ZIP 解压到仓库的 `release/` 目录（得到 `release/mobilenetv3-ax7021b`），然后在仓库根目录执行。
+需要 Windows、Python 3.11、Xilinx SDK 2018.3、JTAG 和板端串口。下载 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 中的主交付 ZIP 和 SHA-256 校验文件，将 ZIP 解压到仓库的 `release/` 目录（得到 `release/mobilenetv3-ax7021b`），然后在仓库根目录执行。
 
 ~~~powershell
 python -m pip install -r requirements.txt
@@ -77,7 +77,7 @@ dataset/
 
 模型训练分为三个阶段：**Stage 0 纯监督训练与 Rare Crop / Dice 微调** → **BDD100K 100K 防泄漏审计与 VLTSeg 教师伪标签生成（66,164 张）** → **Stage 1（10K）与 Stage 2（66K）半监督学生训练**。完整训练环境、命令与配置说明见 **[模型训练与 66K 半监督蒸馏指南](training/README.md)**。
 
-若不需要从头重新训练，可直接使用 `training/checkpoints/stage2_semisup_66k/best_recommended.pt`（冻结部署源权重）直接进入下一步。
+若不需要从头重新训练，可直接使用仓库内预置的 `training/checkpoints/stage2_semisup_66k/best_recommended.pt`（冻结部署源权重）直接进入下一步。
 
 ### 2. FP32 评估、INT8 PTQ 量化与 C 定点参考
 
@@ -103,7 +103,7 @@ python tools/verify_reference.py --package runs/ptq --reference runs/ref --basel
 
 ### 3. HLS IP、Vivado 125 MHz 签核、协同仿真与 ARM 固件构建
 
-需 Windows + Vivado / Vivado HLS / SDK 2018.3，并已将主交付包解压到 `release/mobilenetv3-ax7021b`（同板 A/B 验收另需基线包 `release/mobilenetv3-ax7021b-baseline`）：
+需 Windows + Vivado / Vivado HLS / SDK 2018.3，并已从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 将主交付包解压到 `release/mobilenetv3-ax7021b`（同板 A/B 验收另需同一 Release 中的基线对照包 `mobilenetv3-ax7021b-baseline.zip`，解压至 `release/mobilenetv3-ax7021b-baseline`）：
 
 ~~~powershell
 & ./scripts/build_hls.ps1 -BuildId pipelined_stem
@@ -114,17 +114,27 @@ python tools/verify_reference.py --package runs/ptq --reference runs/ref --basel
 
 ### 4. AX7021B 实板批测、60 秒长测与同板 A/B 验收
 
+- 若第 2 步使用**预置冻结源权重**，可直接以 `$package = 'release/mobilenetv3-ax7021b'` 上板；
+- 若第 2 步使用**自训新权重**（或同时验收第 3 步新编译的 ARM 固件），先执行 `pack-model` 将 `runs/ptq`（及可选 `--firmware runs/firmware/mobilenet.elf`）装入与 `runs/ref` 哈希匹配的交付包，再上板：
+
 ~~~powershell
-$port    = 'COM5'
+$port = 'COM5'
+
+# 选项 A：使用预置冻结权重对应的主交付包
 $package = 'release/mobilenetv3-ax7021b'
-$stamp   = Get-Date -Format 'yyyyMMdd_HHmmss'
+
+# 选项 B（自训新权重 / 自编译 ELF）：先装配与 runs/ref 配套的交付包，再改为 $package = 'runs/custom_package'
+# python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --out runs/custom_package
+# python tools/run_board.py --package runs/custom_package --verify-package
+
+$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
 foreach ($mode in 'smoke','batch','long') {
     python tools/run_board.py --package $package --port $port --mode $mode `
       --baseline runs/fp32 --reference runs/ref --out "runs/$($mode)_$stamp"
     if ($LASTEXITCODE) { throw "Board test failed: $mode" }
 }
 
-# 对自建候选 Bitstream 执行完整同板 A/B 验收（基线前后对照 + 首图 + 两轮批测 + 60s 长测 + 驻留换模）
+# 对自建候选 Bitstream 执行完整同板 A/B 验收（如需同时验收新编译 ELF，附加 -Firmware runs/firmware/mobilenet.elf）
 & ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_01 `
   -Baseline runs/fp32 -Reference runs/ref -Port $port
 ~~~

@@ -1,0 +1,10 @@
+{
+  "images10k": "../../dataset/bdd100k_images_10k",
+  "images100k": "../../dataset/bdd100k_images_100k",
+  "seg_maps": "../../dataset/bdd100k_seg_maps",
+  "output": "../runs/bdd100k_audit/data_audit_v2",
+  "cache_file": "../runs/bdd100k_audit/phash-cache.json",
+  "phash_threshold": 6,
+  "workers": 8,
+  "cache": true
+}

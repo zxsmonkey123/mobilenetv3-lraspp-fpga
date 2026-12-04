@@ -1,0 +1,43 @@
+{
+  "experiment": "rare_ped_dice",
+  "settings": {
+    "rare_crop": true,
+    "estimate_weights": true,
+    "dice": 0.25,
+    "ped_dice": 0.1
+  },
+  "dataset": "/root/autodl-tmp/dataset",
+  "initialization": "/root/autodl-tmp/code/distill_vltseg_dsnet_fastscnn/work_dirs/bdd4/mobilenetv3_small_lraspp_bdd4_320x576_ped15_e20_seed0_b32w8/best.pt",
+  "initial_sha256": "3cf26bdb8fceb76069035f559a7b685983cef9497c0b1f55917a35d771115f27",
+  "val_id_sha256": "cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef",
+  "train_images": 7000,
+  "val_images": 1000,
+  "train_limit": null,
+  "val_limit": null,
+  "epochs": 20,
+  "seed": 0,
+  "batch_size": 32,
+  "workers": 8,
+  "amp": true,
+  "backbone_lr": 2e-05,
+  "head_lr": 0.0001,
+  "poly_power": 0.9,
+  "weight_decay": 0.0001,
+  "rare_crop_probability": 0.3,
+  "rare_crop_classes": [
+    "person",
+    "rider"
+  ],
+  "ce_weights": [
+    0.75,
+    0.8520975334659601,
+    1.2672218272150955,
+    2.0
+  ],
+  "class_pixel_counts": [
+    3210559866,
+    1387754299,
+    627459802,
+    17521779
+  ]
+}

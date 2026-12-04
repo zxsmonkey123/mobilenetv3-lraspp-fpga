@@ -1,6 +1,6 @@
 # 从源码重建硬件与固件
 
-从仓库根目录运行。使用 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。将主交付 ZIP 解压到 `release/mobilenetv3-ax7021b`，HLS 从包内读取冻结权重和首图参考。构建脚本默认使用 `-BuildId pipelined_stem`；自定义 `-BuildId` 时，各步骤须使用同一编号。
+从仓库根目录运行。使用 Windows、Vivado / Vivado HLS / SDK 2018.3 和 Python 3.11。从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 下载主交付包 `mobilenetv3-ax7021b-v2.0.zip` 解压到 `release/mobilenetv3-ax7021b`，HLS 从包内读取冻结权重和首图参考。构建脚本默认使用 `-BuildId pipelined_stem`；自定义 `-BuildId` 时，各步骤须使用同一编号。
 
 ~~~powershell
 & ./scripts/build_hls.ps1 -BuildId pipelined_stem
@@ -10,15 +10,17 @@
 
 以上命令从空的构建目录生成四个 IP。已有兼容的掩膜、64 位门控和空间算子 IP 时，可加 `-FastconvOnly` 只重建卷积 IP。Vivado 输出到 `fpga/build/pipelined_stem/`，包含 bitstream、HDF、独立复签和构建哈希记录。协同仿真核验首层，输出 RTL 与该编号的实现 IP 核对。
 
-验收重建产物前，另将基线对照包解压到 `release/mobilenetv3-ax7021b-baseline`，供同板前后对照和回退。通过 `-Baseline` 和 `-Reference` 传入冻结批测输入和对应的 C 定点参考。可通过 `-ModelPython` 指定具备模型评估依赖的 Python，用于生成扰动权重与配套参考。
+验收重建产物前，另从同一 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 下载基线对照包 `mobilenetv3-ax7021b-baseline.zip` 并解压到 `release/mobilenetv3-ax7021b-baseline`，供同板前后对照和回退。通过 `-Baseline` 和 `-Reference` 传入冻结批测输入和对应的 C 定点参考。可通过 `-ModelPython` 指定具备模型评估依赖的 Python，用于生成扰动权重与配套参考。如需一并验收由当前源码新编译出的 ARM 固件，请额外传入 `-Firmware runs/firmware/mobilenet.elf`（不传时沿用模板包中已实板签核的 ELF）。
 
 ~~~powershell
 & ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_01 -Baseline 'C:/path/to/baseline' -Reference 'C:/path/to/reference'
+# 如需同时验收新编译的 ARM 固件 ELF：
+& ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_02 -Baseline 'C:/path/to/baseline' -Reference 'C:/path/to/reference' -Firmware 'runs/firmware/mobilenet.elf'
 ~~~
 
 验收脚本核对构建和仿真来源，执行首图、两轮固定 100 张、60 秒长测和驻留换模。任一项失败或持续吞吐低于 30 FPS 会以失败退出。已验收的部署包有独立的 [实板产物清单](../evidence/v1.8/board_tested_manifest.json)。
 
-发布前归档的独立构建记录显示 125 MHz WNS/WHS 为 +0.007/+0.011 ns，关键 DRC 为 0，DSP 为 214/220。首层 C/RTL 协同仿真通过，纳入核对的关键 RTL 与该次实现 IP 一致。独立构建与原实测 bitstream 的 PL 配置区逐字节一致。发布 ELF 移除了调试节，其入口、装载段布局及内容均与实测 ELF 一致。 [ELF 装载段校验](../evidence/v1.8/firmware_load_equivalence.json) · [重建复签](../evidence/v1.8/rebuild_signoff.txt) · [构建记录](../evidence/v1.8/rebuild_artifacts.json) · [首层 C/RTL](../evidence/v1.8/stem_cosim.rpt)
+发布前归档的独立构建记录显示 125 MHz WNS/WHS 为 +0.007/+0.011 ns，关键 DRC 为 0，DSP 为 214/220。首层 C/RTL 协同仿真通过，纳入核对的关键 RTL 与该次实现 IP 一致。独立构建与原实测 bitstream 的 PL 配置区逐字节一致。发布包中的 `mobilenet.elf` 沿用已上板实测签核的剥离调试节二进制，其入口、装载段布局及内容均与原实测 ELF 一致；当前 `board/board_main.c` 源码包含后续补充的首层融合偏移 8 字节对齐校验，因此重新编译出的 ELF 装载段会与原实测 ELF 不同，需按上述 `-Firmware` 参数重新上板验收。 [ELF 装载段校验](../evidence/v1.8/firmware_load_equivalence.json) · [重建复签](../evidence/v1.8/rebuild_signoff.txt) · [构建记录](../evidence/v1.8/rebuild_artifacts.json) · [首层 C/RTL](../evidence/v1.8/stem_cosim.rpt)
 
 ## 时序边界与物理极限说明
 
@@ -45,14 +47,22 @@ python scripts/pnr_search/auto_pnr.py --vivado $vivado --dcp runs/pnr_search/pos
 
 用 `tools/quantize.py` 导出 `weights.bin`、`graph.json` 和 `program.bin`。已有导出目录可用 `python tools/program_binary.py 'C:/path/to/model'` 补齐 `program.bin`。与冻结拓扑、320×576 RGB 输入预处理表和融合硬件几何兼容的新权重，可复用同一套 bitstream 和 ELF。
 
-将模型文件放入独立交付目录的 `model/`，更新 `manifest.json` 中的 `sha256` 字段和 `SHA256SUMS.txt`，并生成匹配的主机参考。先运行 `python tools/run_board.py --package 'C:/path/to/new_package' --verify-package`，再用相同包和对应的 `--baseline`、`--reference` 运行 smoke。固件从 DDR 地址 `0x07F00000` 读取并校验 `program.bin`，随后生成 Resize 查找表。
+可直接用 `pack-model` 基于主交付包装配与新权重（及可选新 ELF）配套的独立交付目录，自动校验 RGB LUT、补齐 `program.bin` 并刷新 `manifest.json` 和 `SHA256SUMS.txt`：
+
+~~~powershell
+python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --out runs/custom_package
+# 如需同时替换为新编译的 ARM ELF，追加：--firmware runs/firmware/mobilenet.elf
+python tools/run_board.py --package runs/custom_package --verify-package
+~~~
+
+校验通过后，用该目录配合对应的 `--baseline`、`--reference` 运行 smoke。固件从 DDR 地址 `0x07F00000` 读取并校验 `program.bin`，随后生成 Resize 查找表。
 
 ### 复用板上已装载的 bitstream 和 ELF
 
 完成一次 smoke 后，保持板卡供电，使用与上一次相同的首图 RGB、相同 bitstream 和 ELF 的新模型包，运行：
 
 ~~~powershell
-python tools/run_board.py --package 'C:/path/to/new_package' --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --mode smoke --reload-model --port COM5 --out runs/reload
+python tools/run_board.py --package runs/custom_package --baseline runs/fp32 --reference runs/ref --mode smoke --reload-model --port COM5 --out runs/reload
 ~~~
 
 此模式在板上已完成的运行之后复位 ARM 核，写入两份 DDR 模型文件及邮箱，随后从驻留 ELF 入口启动。脚本保留 PL 配置和 DDR 中的输入 RGB，固件会核对驻留 RGB 的 CRC。
