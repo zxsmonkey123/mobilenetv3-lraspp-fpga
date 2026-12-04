@@ -1,6 +1,6 @@
 """Export the fixed-shape MobileNetV3 graph and calibrate an AX7021B INT8 package."""
 import argparse
-from program_binary import export_program
+from program_binary import LINE_OUTPUT_OFFSET, conv_lut_pairs, export_program, tensor_bytes, validate_layout
 import math
 import operator
 import random
@@ -157,18 +157,36 @@ def reserve(steps):
     for i, step in enumerate(steps):
         for src in step["inputs"]:
             live_until[src] = i
-    for i, step in enumerate(steps):
-        h, w, c = step["shape"]
-        size = (h*w*pad8(c)+63)//64*64
-        active = sorted((s["arena"], s["arena"]+s["allocated"]) for j,s in enumerate(steps[:i])
+    # The fused writer can write the LUT output while the convolution still reads its input.
+    for i, src in conv_lut_pairs(steps):
+        live_until[src] = max(live_until[src], i+1)
+
+    sizes = [(tensor_bytes(step) + 63) // 64 * 64 for step in steps]
+    i = 0
+    while i < len(steps):
+        step = steps[i]
+        line_pair = (i == 10 and i+1 < len(steps)
+                     and step["kind"] == steps[i+1]["kind"] == "CONV"
+                     and step["shape"] == [80, 144, 72]
+                     and steps[i+1]["shape"] == [40, 72, 72] and steps[i+1]["inputs"] == [i])
+        size = sizes[i]
+        if line_pair and size != LINE_OUTPUT_OFFSET:
+            raise ValueError("Unexpected op 10 size for the fixed op 10->11 offset")
+        need = size + sizes[i+1] if line_pair else size
+        active = sorted((s["arena"], s["arena"] + s["allocated"]) for j,s in enumerate(steps[:i])
                         if live_until[j] >= i)
         start = 0
         for left, right in active:
-            if left-start >= size:
+            if left - start >= need:
                 break
-            start = right
+            start = max(start, right)
         step.update(arena=start, allocated=size)
-    return max(s["arena"]+s["allocated"] for s in steps)
+        if line_pair:
+            steps[i+1].update(arena=start + size, allocated=sizes[i+1])
+        i += 2 if line_pair else 1
+    arena_bytes = max(s["arena"] + s["allocated"] for s in steps)
+    validate_layout({"ops": steps, "arena_bytes": arena_bytes})
+    return arena_bytes
 
 
 def pack_conv(w, groups, cin):
@@ -187,9 +205,9 @@ def pack_conv(w, groups, cin):
 def export(steps, bounds, out, calibration, checkpoint):
     from distill.data import MEAN, STD
 
-    out.mkdir(parents=True, exist_ok=False)
     ops = [s for s, _ in steps]
     arena = reserve(ops)
+    out.mkdir(parents=True, exist_ok=False)
     # Input uses the full RGB code range. Gate outputs have a natural exact [0,1] range.
     bounds[0] = (min(-m/s for m,s in zip(MEAN,STD)), max((1-m)/s for m,s in zip(MEAN,STD)))
     blob = bytearray()

@@ -81,7 +81,7 @@ dataset/
 
 ### 2. FP32 评估、INT8 PTQ 量化与 C 定点参考
 
-在仓库根目录执行（需 BDD100K 10K 数据集、PyTorch 与 x64 GCC；自训模型将 `$checkpoint` 替换为你的 `.pt` 路径）：
+在仓库根目录执行（需 BDD100K 10K 数据集、PyTorch 与 x64 GCC；自训模型将 `$checkpoint` 替换为你的 `.pt` 路径）。量化会生成适配板端融合的 DDR 布局。已有旧版量化结果时，请重新导出到新目录，并用此次的 `program.bin` 生成 C 定点参考。
 
 ~~~powershell
 $dataset    = 'dataset'
@@ -103,50 +103,44 @@ python tools/verify_reference.py --package runs/ptq --reference runs/ref --basel
 
 ### 3. HLS IP、Vivado 125 MHz 签核、协同仿真与 ARM 固件构建
 
-需 Windows + Vivado / Vivado HLS / SDK 2018.3，并已从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 将主交付包解压到 `release/mobilenetv3-ax7021b`（同板 A/B 验收另需同一 Release 中的基线对照包 `mobilenetv3-ax7021b-baseline.zip`，解压至 `release/mobilenetv3-ax7021b-baseline`）：
+需 Windows + Vivado / Vivado HLS / SDK 2018.3，并已从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 将主交付包解压到 `release/mobilenetv3-ax7021b`，供 HLS 读取冻结测试向量。编译 ARM ELF 前，按 [BSP 生成步骤](docs/build.md#构建-arm-固件) 准备本次构建的 BSP。
 
 ~~~powershell
 & ./scripts/build_hls.ps1 -BuildId pipelined_stem
 & ./scripts/build_release_fpga.ps1 -BuildId pipelined_stem
 & ./scripts/cosim_stem.ps1 -BuildId pipelined_stem
-& ./scripts/build_firmware.ps1 -Bsp 'C:/path/to/ax7021b_bsp'
+& ./scripts/build_firmware.ps1 -Bsp 'C:/path/to/ax7021b_bsp/ps7_cortexa9_0'
 ~~~
 
-### 4. AX7021B 实板批测、60 秒长测与同板 A/B 验收
+### 4. AX7021B 实板验收
 
-- 若第 2 步使用**预置冻结源权重**，可直接以 `$package = 'release/mobilenetv3-ax7021b'` 上板；
-- 若第 2 步使用**自训新权重**（或同时验收第 3 步新编译的 ARM 固件），先执行 `pack-model` 将 `runs/ptq`（及可选 `--firmware runs/firmware/mobilenet.elf`）装入与 `runs/ref` 哈希匹配的交付包，再上板：
+先用发布包的合成首图确认连接，再装配本次重新量化的模型。验收脚本将模型与第 3 步生成的 bitstream、ELF 组合，依次执行候选首图、两轮各 100 张批测、60 秒长测和驻留换模。
 
 ~~~powershell
 # 在设备管理器的「端口 (COM 和 LPT)」中确认板卡的 USB 串口。
 [System.IO.Ports.SerialPort]::GetPortNames()
 $port = Read-Host '请输入板卡实际使用的串口（如 COM3）'
-
-# 选项 A：使用预置冻结权重对应的主交付包
-$package = 'release/mobilenetv3-ax7021b'
-
-# 选项 B（自训新权重 / 自编译 ELF）：先装配与 runs/ref 配套的交付包，再改为 $package = 'runs/custom_package'
-# python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --baseline runs/fp32 --reference runs/ref --out runs/custom_package
-# python tools/run_board.py --package runs/custom_package --verify-package
-
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-foreach ($mode in 'smoke','batch','long') {
-    python tools/run_board.py --package $package --port $port --mode $mode `
-      --baseline runs/fp32 --reference runs/ref --out "runs/$($mode)_$stamp"
-    if ($LASTEXITCODE) { throw "Board test failed: $mode" }
-}
+$package = "runs/custom_package_$stamp"
 
-# 使用冻结模型验收自建候选 bitstream（验收新编译 ELF 时追加 -Firmware runs/firmware/mobilenet.elf）
-& ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_01 `
-  -Baseline runs/fp32 -Reference runs/ref -Port $port
+python tools/run_board.py --mode smoke --port $port --out "runs/smoke_release_$stamp"
+if ($LASTEXITCODE) { throw 'Release smoke failed' }
 
-# 自训模型的 A/B 使用同一批 RGB，并为两个模型分别生成 C 定点参考
-# python tools/evaluate_int8.py --bundle models --dataset dataset --package release/mobilenetv3-ax7021b-baseline/model --baseline runs/fp32 --device cpu --out runs/ref-baseline
-# & ./scripts/test_stem_ab.ps1 -Run stem_custom_01 -CandidatePackage runs/custom_package -Baseline runs/fp32 -BaselineReference runs/ref-baseline -Reference runs/ref -Port $port
+python tools/package_release.py pack-model --model runs/ptq `
+  --baseline runs/fp32 --reference runs/ref --out $package
+if ($LASTEXITCODE) { throw 'Candidate package assembly failed' }
+python tools/run_board.py --package $package --verify-package
+if ($LASTEXITCODE) { throw 'Candidate package verification failed' }
+
+& ./scripts/test_stem.ps1 -BuildId pipelined_stem -Run "stem_board_$stamp" `
+  -CandidatePackage $package -Inputs runs/fp32 -Reference runs/ref `
+  -Firmware runs/firmware/mobilenet.elf -Port $port
 ~~~
 
+实板通过后，运行目录会包含 `release_pass.txt`。吞吐、延迟及末帧回读结果见同一目录下的 `candidate_long/performance.json`。SDK 安装在其他路径时，合成首图用 `--xsct`、重建验收用 `-Xsct` 指定 `xsct.bat`。 [板测说明](docs/reproduce.md)
+
 - [模型训练与 66K 半监督蒸馏](training/README.md)
-- [批测、长测与融合对照](docs/reproduce.md)
+- [批测、长测与融合检查](docs/reproduce.md)
 - [HLS、Vivado 和固件构建及驻留换模](docs/build.md)
 - [板端验收数据与同板对照](docs/benchmarks.md)
 - [模型与数据](models/README.md)

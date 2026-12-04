@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 import zlib
 from zipfile import ZipFile
 
-from program_binary import encode_program, validate_weights
+from program_binary import encode_program, validate_layout, validate_weights
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "fpga/build"
@@ -98,7 +98,9 @@ def verify_cosim(build_id):
     require(read(build / "cosim_inputs.json") == {
         "sources": source_hashes(), "log": digest(log), "rtl": rtl_hashes(sim)},
         "Stem C/RTL inputs differ from the selected build")
-    require("C/RTL co-simulation finished: PASS" in log.read_text(encoding="utf-8", errors="replace"),
+    raw = log.read_bytes()
+    encoding = "utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig"
+    require("C/RTL co-simulation finished: PASS" in raw.decode(encoding, errors="replace"),
             "Stem C/RTL did not pass")
     def normalize(path):
         text = path.read_text(encoding="ascii")
@@ -204,6 +206,8 @@ def pack_model(template, model_dir, out_dir, firmware=None, baseline=None, refer
     for name, expected in manifest["sha256"].items():
         require(digest(template / name) == expected, f"Template package hash differs: {name}")
     graph = read(model_dir / "graph.json")
+    if manifest.get("dynamic_activation_lut"):
+        validate_layout(graph, line_fused=manifest.get("default_line_fused", False))
     weights = model_dir / "weights.bin"
     validate_weights(weights, graph)
     program = encode_program(graph)

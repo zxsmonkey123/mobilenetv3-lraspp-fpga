@@ -10,13 +10,7 @@
 
 以上命令从空的构建目录生成四个 IP。已有兼容的掩膜、64 位门控和空间算子 IP 时，可加 `-FastconvOnly` 只重建卷积 IP。Vivado 输出到 `fpga/build/pipelined_stem/`，包含 bitstream、HDF、独立复签和构建哈希记录。协同仿真核验首层，输出 RTL 与该编号的实现 IP 核对。
 
-验收重建产物前，另从同一 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 下载基线对照包 `mobilenetv3-ax7021b-baseline.zip` 并解压到 `release/mobilenetv3-ax7021b-baseline`，供同板前后对照和回退。通过 `-Baseline` 和 `-Reference` 传入冻结批测输入和对应的 C 定点参考。可通过 `-ModelPython` 指定具备模型评估依赖的 Python，用于生成扰动权重与配套参考。如需一并验收由当前源码新编译出的 ARM 固件，请额外传入 `-Firmware runs/firmware/mobilenet.elf`（不传时沿用模板包中已实板签核的 ELF）。
-
-~~~powershell
-& ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_01 -Baseline 'C:/path/to/baseline' -Reference 'C:/path/to/reference'
-# 如需同时验收新编译的 ARM 固件 ELF：
-& ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_02 -Baseline 'C:/path/to/baseline' -Reference 'C:/path/to/reference' -Firmware 'runs/firmware/mobilenet.elf'
-~~~
+验收重建产物时，按 [README 板测流程](../README.md#4-ax7021b-实板验收) 装配重新量化的模型包。运行 `scripts/test_stem.ps1` 时通过 `-CandidatePackage` 指定候选包，`-Inputs` 和 `-Reference` 指定配套的固定批测输入和 C 定点参考，`-Firmware` 指定本次新编译的 ELF。可用 `-ModelPython` 指定生成驻留换模参考所用的 Python。
 
 验收脚本核对构建和仿真来源，执行首图、两轮固定 100 张、60 秒长测和驻留换模。任一项失败或持续吞吐低于 30 FPS 会以失败退出。已验收的部署包有独立的 [实板产物清单](../evidence/v1.8/board_tested_manifest.json)。
 
@@ -37,15 +31,17 @@ python scripts/pnr_search/auto_pnr.py --vivado $vivado --dcp runs/pnr_search/pos
 
 ## 构建 ARM 固件
 
-使用 SDK 2018.3 从 Vivado 生成的 `system.hdf` 建立 standalone Cortex-A9（ps7_cortexa9_0）BSP。将包含 `include/xparameters.h` 和 `lib/libxil.a` 的目录传给脚本。
+1. 启动 Xilinx SDK 2018.3，创建本次构建专用的工作区。
+2. 新建 Hardware Platform Specification，选择本次 `fpga/build/<BuildId>/system.hdf`。
+3. 为这个硬件平台新建 Board Support Package，处理器选择 `ps7_cortexa9_0`，操作系统选择 `standalone`。构建 BSP 后，找到同时包含 `include/xparameters.h` 和 `lib/libxil.a` 的处理器子目录，并将该目录传给脚本。
 
 ~~~powershell
-& ./scripts/build_firmware.ps1 -Bsp 'C:/path/to/ax7021b_bsp'
+& ./scripts/build_firmware.ps1 -Bsp 'C:/path/to/ax7021b_bsp/ps7_cortexa9_0'
 ~~~
 
 ## DDR 模型程序与权重替换
 
-用 `tools/quantize.py` 导出 `weights.bin`、`graph.json` 和 `program.bin`。已有导出目录可用 `python tools/program_binary.py 'C:/path/to/model'` 补齐 `program.bin`。与冻结拓扑、320×576 RGB 输入预处理表和融合硬件几何兼容的新权重，可复用同一套 bitstream 和 ELF。
+用 `tools/quantize.py` 导出 `weights.bin`、`graph.json` 和 `program.bin`。导出时会为硬件融合延长卷积输入的存活区间，并保留 op 10→11 的固定激活区偏移。旧导出应重新量化并生成配套的 C 定点参考。装包和上板入口也会检查 DDR 布局。与冻结拓扑、320×576 RGB 输入预处理表和融合硬件几何兼容的新权重，可复用同一套 bitstream 和 ELF。
 
 可直接用 `pack-model` 基于主交付包装配与新权重（及可选新 ELF）配套的独立交付目录，校验权重与 RGB LUT，生成 `program.bin`，打包与新模型匹配的首图、分数、掩膜和逐层参考，并刷新 `manifest.json` 和 `SHA256SUMS.txt`：
 
@@ -56,8 +52,6 @@ python tools/run_board.py --package runs/custom_package --verify-package
 ~~~
 
 权重或算子程序改变后，需提供 `--baseline` 和新版 `tools/evaluate_int8.py` 生成的 `--reference`。装包后可直接用随包首图运行 smoke。批测和长测仍传入原输入目录和完整参考。固件从 DDR 地址 `0x07F00000` 读取并校验 `program.bin`，随后生成 Resize 查找表。
-
-同板 A/B 测试自训模型时，用同一批 RGB 为冻结基线和候选分别生成 C 定点参考。将候选交付目录传给 `-CandidatePackage`，将两份参考分别传给 `-BaselineReference` 和 `-Reference`。这组对照同时包含模型和硬件差异。只比较硬件时，两边应使用同一模型。
 
 ### 复用板上已装载的 bitstream 和 ELF
 

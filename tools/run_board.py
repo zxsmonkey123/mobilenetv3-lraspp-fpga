@@ -1,6 +1,6 @@
 """Program the AX7021B over JTAG, verify its DDR outputs and record board timing."""
 import argparse
-from program_binary import encode_program, validate_weights
+from program_binary import encode_program, validate_layout, validate_weights
 import errno
 import hashlib
 import json
@@ -102,6 +102,8 @@ def main():
                 raise ValueError("Input RGB LUT differs from the bitstream table")
     program = (build/"model/program.bin").read_bytes()
     graph = load(build/"model/graph.json")
+    if dynamic:
+        validate_layout(graph, line_fused=manifest.get("default_line_fused", False))
     if sha(build/"model/program.bin") != graph["program_sha256"] or program != encode_program(graph):
         raise ValueError("Program hash differs from graph")
     validate_weights(build/"model/weights.bin", graph)

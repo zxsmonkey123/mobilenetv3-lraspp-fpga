@@ -10,6 +10,43 @@ KINDS = ("INPUT", "CONV", "LUT", "POOL", "MUL", "RESIZE", "ADD")
 HEADER = struct.Struct("<8I")
 OP = struct.Struct("<Ihh4H3I2i8B")
 MAGIC = 0x3731504D
+MAX_ARENA_BYTES = 2949120
+LINE_OUTPUT_OFFSET = 829440
+
+
+def tensor_bytes(op):
+    h, w, c = op["shape"]
+    return h * w * ((c + 7) // 8 * 8)
+
+
+def conv_lut_pairs(ops):
+    for i, (conv, lut) in enumerate(zip(ops, ops[1:])):
+        if conv["kind"] == "CONV" and lut["kind"] == "LUT" and lut["inputs"] == [i]:
+            yield i, conv["inputs"][0]
+
+
+def validate_layout(graph, *, line_fused=True):
+    ops, arena_bytes = graph["ops"], graph["arena_bytes"]
+    if not 0 < arena_bytes <= MAX_ARENA_BYTES:
+        raise ValueError(f"Activation arena must fit within {MAX_ARENA_BYTES} bytes")
+    if len(ops) <= 20:
+        raise ValueError("Board layout is missing required fusion operators")
+    for i, op in enumerate(ops):
+        if not 0 <= op["arena"] <= arena_bytes - tensor_bytes(op):
+            raise ValueError(f"Activation tensor for op {i} is outside the arena")
+    for i, src in conv_lut_pairs(ops):
+        if ops[src]["kind"] == "INPUT":  # The stem reads RGB from a separate DDR buffer.
+            continue
+        left, right = ops[src], ops[i+1]
+        if max(left["arena"], right["arena"]) < min(left["arena"] + tensor_bytes(left),
+                                                  right["arena"] + tensor_bytes(right)):
+            raise ValueError(f"Unsafe board layout: fused CONV op {i} + LUT op {i+1} overlaps "
+                             f"live input op {src}; re-export with tools/quantize.py")
+    if line_fused and ops[11]["arena"] - ops[10]["arena"] != LINE_OUTPUT_OFFSET:
+        raise ValueError(f"Board layout requires op 10->11 offset of {LINE_OUTPUT_OFFSET} bytes")
+    for i in (2, 3, 13, 14, 18, 20):
+        if ops[i]["arena"] % 8:
+            raise ValueError(f"Fused op {i} must be 8-byte aligned")
 
 def validate_weights(path, graph):
     if path.stat().st_size != graph["weight_bytes"]:

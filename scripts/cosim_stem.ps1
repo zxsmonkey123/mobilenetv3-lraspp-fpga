@@ -4,6 +4,7 @@ param(
     [string]$Python='python'
 )
 $ErrorActionPreference='Stop'
+. "$PSScriptRoot/native_log.ps1"
 Push-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
 try {
     $build="fpga/build/$BuildId"
@@ -23,8 +24,7 @@ try {
     $env:MOBILENET_HLS_ACTION='cosim_stem_retimed'
     $env:MOBILENET_HLS_PROJECT=$project
     $env:PYTHON=$Python
-    & (Join-Path $VivadoRoot 'bin/vivado_hls.bat') -f fpga/hls/build_dense.tcl *> "$build/stem_cosim.log"
-    if ($LASTEXITCODE) { throw "Stem C/RTL failed. See $build/stem_cosim.log" }
+    Invoke-LoggedNative (Join-Path $VivadoRoot 'bin/vivado_hls.bat') @('-f','fpga/hls/build_dense.tcl') "$build/stem_cosim.log"
     & $Python -B tools/package_release.py record-cosim $BuildId
     if ($LASTEXITCODE) { throw 'Stem C/RTL provenance validation failed' }
 } finally { Pop-Location }
