@@ -6,10 +6,11 @@ from pathlib import Path
 import re
 import shutil
 import struct
+from tempfile import TemporaryDirectory
 import zlib
 from zipfile import ZipFile
 
-from program_binary import encode_program, export_program
+from program_binary import encode_program, validate_weights
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "fpga/build"
@@ -167,42 +168,104 @@ def board_gate(package, run, reload_run):
     print(f"{manifest['version']} board evidence passed the release gate")
 
 
-def pack_model(template, model_dir, out_dir, firmware=None):
+def prepare_smoke(baseline, reference, graph):
+    rgb_path = baseline / "sample_rgb.bin"
+    samples = read(baseline / "samples.json")
+    report = read(reference / "int8_metrics.json")
+    require(digest(rgb_path) == report["rgb_sha256"] == samples["rgb_sha256"]
+            and report["weights_sha256"] == graph["weights_sha256"]
+            and report.get("program_sha256") == graph["program_sha256"],
+            "Smoke input or reference does not match the model program; rerun evaluate_int8.py")
+    with rgb_path.open("rb") as stream:
+        rgb = stream.read(320 * 576 * 3)
+    require(len(rgb) == 320 * 576 * 3 and samples["frames"], "Missing first smoke RGB frame")
+    files = {"expected_logits.bin": reference / "single_logits.bin",
+             "expected_mask.bin": reference / "single_mask.bin",
+             "fixed_trace.bin": reference / "fixed_trace.bin",
+             "trace_layout.json": reference / "trace_layout.json"}
+    layout = read(files["trace_layout.json"])
+    require(files["expected_logits.bin"].stat().st_size == 40 * 72 * 4
+            and files["expected_mask.bin"].stat().st_size == 320 * 576
+            and len(layout) == len(graph["ops"])
+            and sum(row["bytes"] for row in layout) == files["fixed_trace.bin"].stat().st_size,
+            "Smoke reference dimensions differ from the model")
+    for path in files.values():
+        expected = report.get("output_hashes", {}).get(path.name)
+        require(expected is None or digest(path) == expected, f"Smoke reference hash differs: {path}")
+    return rgb, {"rgb_sha256": hashlib.sha256(rgb).hexdigest(), "frames": samples["frames"][:1]}, files
+
+
+def pack_model(template, model_dir, out_dir, firmware=None, baseline=None, reference=None):
     template, model_dir, out_dir = Path(template).resolve(), Path(model_dir).resolve(), Path(out_dir).resolve()
-    require(template.is_dir() and (template / "manifest.json").is_file(), f"Invalid template package: {template}")
-    require(model_dir.is_dir() and (model_dir / "weights.bin").is_file() and (model_dir / "graph.json").is_file(),
-            f"Expected weights.bin and graph.json in {model_dir}")
-    require(not out_dir.exists(), f"Output package already exists: {out_dir}")
-    shutil.copytree(template, out_dir)
-    dst_model = out_dir / "model"
-    # Verify RGB LUT matches the bitstream-embedded lookup table
-    expected_table = (template / "model/rgb_lut.h").read_text(encoding="utf-8").split("=", 1)[1]
-    expected_rgb = bytes(map(int, re.findall(r"\b\d+\b", expected_table)))
-    new_weights = (model_dir / "weights.bin").read_bytes()
-    require(len(expected_rgb) == 768 and new_weights[:768] == expected_rgb,
-            "New model RGB LUT differs from the bitstream table")
-    for name in ("weights.bin", "graph.json", "program.bin", "program.h", "rgb_lut.h", "framework_parameters.npz"):
-        src = model_dir / name
-        if src.is_file():
-            shutil.copy2(src, dst_model / name)
-    graph = read(dst_model / "graph.json")
-    if not (dst_model / "program.bin").is_file() or (dst_model / "program.bin").read_bytes() != encode_program(graph):
-        export_program(dst_model, graph)
-        (dst_model / "graph.json").write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
+    require(not out_dir.exists() and not out_dir.is_relative_to(template),
+            f"Choose a new output outside the template package: {out_dir}")
+    require((baseline is None) == (reference is None), "Supply --baseline and --reference together")
+    manifest = read(template / "manifest.json")
+    for name, expected in manifest["sha256"].items():
+        require(digest(template / name) == expected, f"Template package hash differs: {name}")
+    graph = read(model_dir / "graph.json")
+    weights = model_dir / "weights.bin"
+    validate_weights(weights, graph)
+    program = encode_program(graph)
+    graph["program_sha256"] = hashlib.sha256(program).hexdigest()
+    table = (template / "model/rgb_lut.h").read_text(encoding="utf-8").split("=", 1)[1]
+    expected_rgb = bytes(map(int, re.findall(r"\b\d+\b", table)))
+    with weights.open("rb") as stream:
+        require(len(expected_rgb) == 768 and stream.read(768) == expected_rgb,
+                "New model RGB LUT differs from the bitstream table")
+    changed = (graph["weights_sha256"] != manifest["sha256"]["model/weights.bin"]
+               or graph["program_sha256"] != manifest["sha256"]["model/program.bin"])
+    require(not changed or reference is not None,
+            "Changed weights or program require --baseline and --reference for the bundled smoke test")
+    smoke = prepare_smoke(Path(baseline), Path(reference), graph) if reference is not None else None
     if firmware is not None:
-        fw_path = Path(firmware).resolve()
-        require(fw_path.is_file() and fw_path.read_bytes()[:6] == b"\x7fELF\x01\x01",
-                f"Expected a 32-bit little-endian ARM ELF: {fw_path}")
-        shutil.copy2(fw_path, out_dir / "mobilenet.elf")
-    manifest = read(out_dir / "manifest.json")
-    manifest["sha256"] = {name: digest(out_dir / name) for name in sorted(manifest["sha256"])}
-    if "checkpoint_sha256" in graph:
-        manifest["model_checkpoint_sha256"] = graph["checkpoint_sha256"]
-    manifest_path = out_dir / "manifest.json"
-    manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    sums = [f"{manifest['sha256'][name]}  {name}" for name in sorted(manifest["sha256"])]
-    sums.append(f"{digest(manifest_path)}  manifest.json")
-    (out_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
+        firmware = Path(firmware).resolve()
+        with firmware.open("rb") as stream:
+            elf = stream.read(52)
+        require(len(elf) == 52 and elf[:6] == b"\x7fELF\x01\x01" and struct.unpack_from("<H", elf, 18)[0] == 40,
+                f"Expected a 32-bit little-endian ARM ELF: {firmware}")
+
+    out_dir.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=out_dir.parent, prefix=".pack-model-") as work:
+        staged = Path(work) / "package"
+        shutil.copytree(template, staged)
+        dst_model = staged / "model"
+        shutil.copy2(weights, dst_model / "weights.bin")
+        (dst_model / "program.bin").write_bytes(program)
+        (dst_model / "graph.json").write_text(json.dumps(graph, indent=2) + "\n", encoding="utf-8")
+        optional = ("model/program.h", "model/framework_parameters.npz")
+        for name in optional:
+            src = model_dir / Path(name).name
+            if src.is_file():
+                shutil.copy2(src, staged / name)
+            elif changed:
+                (staged / name).unlink(missing_ok=True)
+                manifest["sha256"].pop(name, None)
+        if smoke is not None:
+            rgb, samples, files = smoke
+            folder = staged / "smoke_test"
+            (folder / "sample_rgb.bin").write_bytes(rgb)
+            (folder / "samples.json").write_text(json.dumps(samples, indent=2) + "\n", encoding="utf-8")
+            for name, path in files.items():
+                shutil.copy2(path, folder / name)
+            fixed = {"weights_sha256": graph["weights_sha256"], "program_sha256": graph["program_sha256"],
+                     "rgb_sha256": samples["rgb_sha256"]}
+            (folder / "int8_metrics.json").write_text(json.dumps(fixed, indent=2) + "\n", encoding="utf-8")
+            manifest["bundled_smoke"] = "First frame of supplied C fixed-point reference"
+        if firmware is not None:
+            shutil.copy2(firmware, staged / "mobilenet.elf")
+        if "checkpoint_sha256" in graph:
+            manifest["model_checkpoint_sha256"] = graph["checkpoint_sha256"]
+        elif changed:
+            manifest.pop("model_checkpoint_sha256", None)
+        names = set(manifest["sha256"]) | {name for name in optional if (staged / name).is_file()}
+        manifest["sha256"] = {name: digest(staged / name) for name in sorted(names)}
+        manifest_path = staged / "manifest.json"
+        manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        sums = [f"{value}  {name}" for name, value in manifest["sha256"].items()]
+        sums.append(f"{digest(manifest_path)}  manifest.json")
+        (staged / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
+        staged.rename(out_dir)
     print(f"Packed model deployment directory at {out_dir}")
 
 
@@ -216,11 +279,13 @@ def main():
     parser.add_argument("--model", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--firmware", type=Path)
+    parser.add_argument("--baseline", type=Path)
+    parser.add_argument("--reference", type=Path)
     args = parser.parse_args()
     if args.action == "pack-model":
         require(args.model is not None and args.out is not None,
                 "pack-model requires --model <ptq_dir> and --out <package_dir>")
-        pack_model(args.template, args.model, args.out, args.firmware)
+        pack_model(args.template, args.model, args.out, args.firmware, args.baseline, args.reference)
         return
     require(args.target is not None, f"{args.action} requires a target argument")
     if args.action == "check-board":

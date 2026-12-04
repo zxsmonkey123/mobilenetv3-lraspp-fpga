@@ -23,7 +23,7 @@ recommendation:
   max_other_class_drop_pp: 0.5
   max_pedestrian_precision_drop_pp: 1.0
 
-stage1_run: runs/semisup_10k
+stage1_run: checkpoints/stage1_semisup_10k
 full_labels: runs/pseudo_bdd4/full_66164/dataset
 
 early_stopping:

@@ -19,9 +19,8 @@ from distill.training import evaluate, save_atomic
 ROOT = Path(__file__).resolve().parents[1]
 SIZE = (320, 576)
 VAL_SHA = 'cb76efd3f5144727b622dad7dfee63a13071c8eb75fd9b953479bf2a8fd3a6ef'
-HISTORY = ROOT / 'work_dirs/bdd4'
-INITIAL = HISTORY / 'mobilenetv3_small_lraspp_bdd4_320x576_ped15_e20_seed0_b32w8/best.pt'
-ORIGINAL = HISTORY / 'mobilenetv3_small_lraspp_bdd4_320x576_seed0_b32w8/best.pt'
+INITIAL = ROOT / 'checkpoints/stage0_supervised/weighted_epoch3_best.pt'
+ORIGINAL = ROOT / 'checkpoints/stage0_supervised/original_epoch70_best.pt'
 INITIAL_SHA = '3cf26bdb8fceb76069035f559a7b685983cef9497c0b1f55917a35d771115f27'
 ORIGINAL_SHA = '96fe639130a5cd89ce89fa8cb44b08fd57073bf87304f2560bdf60f0640a8056'
 RARE_CLASSES = ('person', 'rider')

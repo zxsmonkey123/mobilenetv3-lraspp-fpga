@@ -11,6 +11,15 @@ HEADER = struct.Struct("<8I")
 OP = struct.Struct("<Ihh4H3I2i8B")
 MAGIC = 0x3731504D
 
+def validate_weights(path, graph):
+    if path.stat().st_size != graph["weight_bytes"]:
+        raise ValueError("Weight size differs from graph")
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    if digest != graph["weights_sha256"]:
+        raise ValueError("Weight hash differs from graph")
+
+
 def encode_program(graph):
     ops = bytearray()
     for node in graph["ops"]:

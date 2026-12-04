@@ -49,7 +49,7 @@ mask.tofile(ref/"single_mask.bin")
 trace.tofile(ref/"fixed_trace.bin")
 (ref/"trace_layout.json").write_text(json.dumps(layout))
 m=json.loads((a.baseline/"samples.json").read_text())
-(ref/"int8_metrics.json").write_text(json.dumps(dict(weights_sha256=g["weights_sha256"],rgb_sha256=m["rgb_sha256"])))
+(ref/"int8_metrics.json").write_text(json.dumps(dict(weights_sha256=g["weights_sha256"],program_sha256=g["program_sha256"],rgb_sha256=m["rgb_sha256"])))
 manifest=pkg/"manifest.json"
 m=json.loads(manifest.read_text())
 for name in ("model/weights.bin","model/graph.json","model/program.bin"):

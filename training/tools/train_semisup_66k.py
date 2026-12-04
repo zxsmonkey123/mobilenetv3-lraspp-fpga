@@ -9,12 +9,22 @@ from tools.train_bdd4 import load_checkpoint
 from distill.data import BDD4_CLASSES, file_digest
 
 PLAN = 66164
+BUNDLED_STAGE1 = Path(__file__).resolve().parents[1] / 'checkpoints/stage1_semisup_10k'
+BUNDLED_STAGE1_SHA = 'bcad2e6c806325e728627c06b426bb0dbe97d73dd87f300694fba55df650f333'
 
 
 def preflight(cfg):
-    stage1 = Path(cfg['stage1_run'])
+    stage1 = Path(cfg['stage1_run']).resolve()
+    bundled = stage1 == BUNDLED_STAGE1
     historical = engine.read_json(stage1/'config/run.json')
-    previous = historical['config']
+    previous = dict(historical['config'])
+    if bundled:
+        if (Path(cfg['checkpoint']).resolve() != BUNDLED_STAGE1/'best_recommended.pt'
+                or cfg['student_sha256'] != BUNDLED_STAGE1_SHA):
+            raise ValueError('The bundled Stage 1 receipt requires its pinned checkpoint')
+        for key in ('dataset', 'pilot', 'data_audit', 'pilot_audit', 'historical_run'):
+            previous[key] = cfg[key]
+        previous['checkpoint'] = str(engine.BUNDLED_STAGE0/'best_pedestrian.pt')
     changed = {key for key,value in previous.items() if cfg.get(key)!=value}
     expected_changes = {'checkpoint','student_sha256'}
     if 'early_stopping' in cfg:
@@ -31,12 +41,16 @@ def preflight(cfg):
     if history != historical['historical']:
         raise ValueError('Historical supervised recipe changed')
     model, checkpoint = load_checkpoint(Path(cfg['checkpoint']), cfg['student_sha256'])
-    comparison = engine.read_json(stage1/'metrics/comparison.json')
-    best = comparison['candidates'][comparison['recommendation']]
-    if (comparison['recommendation']!='best_recommended.pt' or checkpoint['metrics']['epoch']!=20
-            or best['epoch']!=20 or any(abs(x)>0.02 for x in
-                engine.delta(best['metrics'],checkpoint['metrics']).values())):
-        raise ValueError('Stage 1 checkpoint and final evaluation differ')
+    if checkpoint['metrics']['epoch'] != 20:
+        raise ValueError('Stage 2 requires the Stage 1 epoch 20 checkpoint')
+    if not bundled:
+        comparison = engine.read_json(stage1/'metrics/comparison.json')
+        if comparison['recommendation'] != 'best_recommended.pt':
+            raise ValueError('Stage 1 evaluation did not recommend a checkpoint')
+        best = comparison['candidates']['best_recommended.pt']
+        if best['epoch'] != 20 or any(abs(x)>0.02 for x in
+                engine.delta(best['metrics'], checkpoint['metrics']).values()):
+            raise ValueError('Stage 1 checkpoint and final evaluation differ')
 
     full = Path(cfg['full_labels']).resolve()
     pilot = Path(cfg['pilot']).resolve()

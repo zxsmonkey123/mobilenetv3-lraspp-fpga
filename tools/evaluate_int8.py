@@ -156,7 +156,8 @@ def main():
     all_logits.tofile(args.out/"fixed_logits.bin")
     all_masks.tofile(args.out/"fixed_masks.bin")
     report = dict(val_sha256=base.VAL_SHA, checkpoint_sha256=graph["checkpoint_sha256"],
-                  weights_sha256=graph["weights_sha256"], rgb_sha256=sample_info["rgb_sha256"],
+                  weights_sha256=graph["weights_sha256"], program_sha256=graph["program_sha256"],
+                  rgb_sha256=sample_info["rgb_sha256"],
                   framework_int8=fake.report(), fixed_int8=fixed.report(), frames=len(pairs),
                   output_hashes={file.name:base.digest(file) for file in args.out.glob("*.bin")})
     base.save_json(args.out/"int8_metrics.json",report)

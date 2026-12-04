@@ -6,7 +6,7 @@ evaluation: runs/pseudo_bdd4/evaluation_10000/evaluation.json
 audit_manifest: runs/bdd100k_audit/data_audit_v2/unlabeled_train_clean.csv
 benchmark_report: runs/pseudo_label_audit/report
 generation_config: configs/templates/pseudo_label_config.local.yaml
-# 如未改动 tools/generate_pseudo_labels.py，保持如下源码 SHA-256 校验值；如修改过源码请同步更新
-original_source_sha256: c076ef052cac9d1c3fe9ff88a7fdf48971e393e846f30d7fe8c64c3e4d9735ac
+# 生成器源码按 LF 换行计算 SHA-256；改动代码后需重新确认生成器并更新此值。
+original_source_sha256: e154e2e56cd100a0a52fc142a164a61d11688cc145e9b1cc0205473dad0bbddc
 reserve_gib: 10
 audit_workers: 8

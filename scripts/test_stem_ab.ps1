@@ -6,11 +6,16 @@ param(
     [string]$Port='COM5',
     [string]$Python='python',
     [string]$ModelPython=$Python,
-    [string]$Firmware=''
+    [string]$Firmware='',
+    [string]$CandidatePackage='',
+    [string]$BaselineReference=''
 )
 $ErrorActionPreference='Stop'
 $Baseline=(Resolve-Path -LiteralPath $Baseline).Path
 $Reference=(Resolve-Path -LiteralPath $Reference).Path
+if (!$BaselineReference) { $BaselineReference=$Reference }
+$BaselineReference=(Resolve-Path -LiteralPath $BaselineReference).Path
+if ($CandidatePackage) { $CandidatePackage=(Resolve-Path -LiteralPath $CandidatePackage).Path }
 if ($Firmware) { $Firmware=(Resolve-Path -LiteralPath $Firmware).Path }
 Push-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
 try {
@@ -22,11 +27,23 @@ try {
     $build="fpga/build/$BuildId"
     $rollback='release/mobilenetv3-ax7021b-baseline'
     $template='release/mobilenetv3-ax7021b'
+    if ($CandidatePackage) { $template=$CandidatePackage }
     $package="$evidence/candidate"
     foreach ($path in @($rollback,$template)) {
         & $Python -B tools/run_board.py --package $path --verify-package
         if ($LASTEXITCODE) { throw "Package validation failed: $path" }
     }
+    $rgbHash=(Get-FileHash -LiteralPath "$Baseline/sample_rgb.bin" -Algorithm SHA256).Hash.ToLowerInvariant()
+    function Test-Reference($PackagePath,$ReferencePath) {
+        $model=Get-Content -LiteralPath "$PackagePath/model/graph.json" -Raw | ConvertFrom-Json
+        $receipt=Get-Content -LiteralPath "$ReferencePath/int8_metrics.json" -Raw | ConvertFrom-Json
+        if ($receipt.rgb_sha256 -cne $rgbHash -or $receipt.weights_sha256 -cne $model.weights_sha256 -or
+            ($receipt.program_sha256 -and $receipt.program_sha256 -cne $model.program_sha256)) {
+            throw "Reference $ReferencePath does not match $PackagePath and $Baseline"
+        }
+    }
+    Test-Reference $rollback $BaselineReference
+    Test-Reference $template $Reference
     Copy-Item -Recurse -LiteralPath $template -Destination $package
     foreach ($name in @('system.bit','system.hdf','ps7_init.tcl','acceptance.txt','signoff_pass.txt')) {
         Copy-Item -LiteralPath "$build/$name" -Destination "$package/$name"
@@ -51,7 +68,8 @@ try {
         if ($LASTEXITCODE) { throw "Board run $Tag failed. See $evidence/$Tag.log" }
     }
     $fixed=@('--baseline',$Baseline,'--reference',$Reference)
-    Invoke-BoardRun 'baseline_before' $rollback 'long' $fixed
+    $control=@('--baseline',$Baseline,'--reference',$BaselineReference)
+    Invoke-BoardRun 'baseline_before' $rollback 'long' $control
     try {
         Invoke-BoardRun 'candidate_smoke' $package 'smoke'
         Invoke-BoardRun 'fixed100_01' $package 'batch' $fixed
@@ -63,7 +81,7 @@ try {
         Invoke-BoardRun 'reload_perturbed' "$evidence/perturbed/package" 'smoke' @('--reload-model','--baseline',"$package/smoke_test",'--reference',"$evidence/perturbed/reference")
         Invoke-BoardRun 'reload_frozen' $package 'smoke' @('--reload-model')
     } finally {
-        Invoke-BoardRun 'baseline_after' $rollback 'long' $fixed
+        Invoke-BoardRun 'baseline_after' $rollback 'long' $control
     }
     function Get-FrameWallMs($Tag) {
         $row=Get-Content -LiteralPath "$evidence/$Tag/performance.json" -Raw | ConvertFrom-Json

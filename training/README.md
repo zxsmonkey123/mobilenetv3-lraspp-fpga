@@ -102,8 +102,8 @@ done
 ## 3. Stage 1（10K）与 Stage 2（66K）半监督学生训练
 
 运行前按实际路径核对 `configs/templates/semisup_vltseg_10k.local.yaml` 与 `configs/templates/semisup_vltseg_66k_30ep.local.yaml`：
-- 若使用自训 Stage 0 产物，将 `historical_run` 改为 `runs/stage0_bdd4/rare_ped_dice/run.json`，`checkpoint` 改为 `runs/stage0_bdd4/rare_ped_dice/best_pedestrian.pt`，并把 `student_sha256` 更新为该 `.pt` 的实际 SHA-256；
-- 若使用自训 Stage 1 产物进入 Stage 2，同步更新 `semisup_vltseg_66k_30ep.local.yaml` 中的 `stage1_run`（`runs/semisup_10k`）、`checkpoint`（`runs/semisup_10k/checkpoints/best_recommended.pt`）与 `student_sha256`。（注：预置的 `checkpoints/stage0_supervised/rare_ped_dice/run.json` 中记录的 `dataset` 路径为原训练机路径，自训 Stage 0 时会自动写入当前本机绝对路径。）
+- 默认可使用预置 Stage 0 / Stage 1 检查点，并在本机生成和审计伪标签。若使用自训 Stage 0 产物，在 Stage 1 配置中将 `historical_run` 指向该次训练的 `run.json`，`checkpoint` 指向第 20 轮的 `last.pt`，更新 `student_sha256`。
+- 若使用自训 Stage 1 产物进入 Stage 2，同步更新 `semisup_vltseg_66k_30ep.local.yaml` 中的 `stage1_run`（`runs/semisup_10k`）、`checkpoint`（`runs/semisup_10k/checkpoints/best_recommended.pt`）与 `student_sha256`。Stage 2 的监督训练记录和伪标签路径须沿用该次 Stage 1 的配置，且其评估报告须推荐第 20 轮的检查点。预置 Stage 1 则使用仓内记录和固定 SHA-256 校验。
 
 两阶段均要求先跑单 batch `--smoke` 校验，再启动正式训练：
 

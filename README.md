@@ -124,7 +124,7 @@ $port = 'COM5'
 $package = 'release/mobilenetv3-ax7021b'
 
 # 选项 B（自训新权重 / 自编译 ELF）：先装配与 runs/ref 配套的交付包，再改为 $package = 'runs/custom_package'
-# python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --out runs/custom_package
+# python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --baseline runs/fp32 --reference runs/ref --out runs/custom_package
 # python tools/run_board.py --package runs/custom_package --verify-package
 
 $stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
@@ -134,9 +134,13 @@ foreach ($mode in 'smoke','batch','long') {
     if ($LASTEXITCODE) { throw "Board test failed: $mode" }
 }
 
-# 对自建候选 Bitstream 执行完整同板 A/B 验收（如需同时验收新编译 ELF，附加 -Firmware runs/firmware/mobilenet.elf）
+# 使用冻结模型验收自建候选 bitstream（验收新编译 ELF 时追加 -Firmware runs/firmware/mobilenet.elf）
 & ./scripts/test_stem_ab.ps1 -BuildId pipelined_stem -Run stem_board_01 `
   -Baseline runs/fp32 -Reference runs/ref -Port $port
+
+# 自训模型的 A/B 使用同一批 RGB，并为两个模型分别生成 C 定点参考
+# python tools/evaluate_int8.py --bundle models --dataset dataset --package release/mobilenetv3-ax7021b-baseline/model --baseline runs/fp32 --device cpu --out runs/ref-baseline
+# & ./scripts/test_stem_ab.ps1 -Run stem_custom_01 -CandidatePackage runs/custom_package -Baseline runs/fp32 -BaselineReference runs/ref-baseline -Reference runs/ref -Port $port
 ~~~
 
 - [模型训练与 66K 半监督蒸馏](training/README.md)

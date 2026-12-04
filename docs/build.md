@@ -47,15 +47,17 @@ python scripts/pnr_search/auto_pnr.py --vivado $vivado --dcp runs/pnr_search/pos
 
 用 `tools/quantize.py` 导出 `weights.bin`、`graph.json` 和 `program.bin`。已有导出目录可用 `python tools/program_binary.py 'C:/path/to/model'` 补齐 `program.bin`。与冻结拓扑、320×576 RGB 输入预处理表和融合硬件几何兼容的新权重，可复用同一套 bitstream 和 ELF。
 
-可直接用 `pack-model` 基于主交付包装配与新权重（及可选新 ELF）配套的独立交付目录，自动校验 RGB LUT、补齐 `program.bin` 并刷新 `manifest.json` 和 `SHA256SUMS.txt`：
+可直接用 `pack-model` 基于主交付包装配与新权重（及可选新 ELF）配套的独立交付目录，校验权重与 RGB LUT，生成 `program.bin`，打包与新模型匹配的首图、分数、掩膜和逐层参考，并刷新 `manifest.json` 和 `SHA256SUMS.txt`：
 
 ~~~powershell
-python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --out runs/custom_package
+python tools/package_release.py pack-model --template release/mobilenetv3-ax7021b --model runs/ptq --baseline runs/fp32 --reference runs/ref --out runs/custom_package
 # 如需同时替换为新编译的 ARM ELF，追加：--firmware runs/firmware/mobilenet.elf
 python tools/run_board.py --package runs/custom_package --verify-package
 ~~~
 
-校验通过后，用该目录配合对应的 `--baseline`、`--reference` 运行 smoke。固件从 DDR 地址 `0x07F00000` 读取并校验 `program.bin`，随后生成 Resize 查找表。
+权重或算子程序改变后，需提供 `--baseline` 和新版 `tools/evaluate_int8.py` 生成的 `--reference`。装包后可直接用随包首图运行 smoke。批测和长测仍传入原输入目录和完整参考。固件从 DDR 地址 `0x07F00000` 读取并校验 `program.bin`，随后生成 Resize 查找表。
+
+同板 A/B 测试自训模型时，用同一批 RGB 为冻结基线和候选分别生成 C 定点参考。将候选交付目录传给 `-CandidatePackage`，将两份参考分别传给 `-BaselineReference` 和 `-Reference`。这组对照同时包含模型和硬件差异。只比较硬件时，两边应使用同一模型。
 
 ### 复用板上已装载的 bitstream 和 ELF
 

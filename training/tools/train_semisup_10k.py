@@ -20,6 +20,7 @@ from distill.data import BDD4_CLASSES, BDD4_LUT, BDDDistillDataset, file_digest,
 from distill.training import evaluate, save_atomic
 from tools.train_bdd4 import SIZE, VAL_SHA, load_checkpoint, validation_set, write_text
 
+BUNDLED_STAGE0 = Path(__file__).resolve().parents[1] / 'checkpoints/stage0_supervised/rare_ped_dice'
 ENCODING = 'uint16 PNG, round(probability * 65535); includes ignored pixels'
 IDS = (0, 1, 2, 3, 255)
 
@@ -78,9 +79,11 @@ def preflight(cfg):
             resolved = (pilot/target).resolve()
             if row[field]!=target or resolved.parent!=pilot/folder or not resolved.is_file():
                 raise ValueError(f'Invalid {field} path for {p}')
+    bundled_stage0 = (Path(cfg['historical_run']).resolve() == BUNDLED_STAGE0/'run.json'
+                      and Path(cfg['checkpoint']).resolve() == BUNDLED_STAGE0/'best_pedestrian.pt')
     if (source_cfg['experiment']!='rare_ped_dice' or not source_cfg['settings']['rare_crop']
             or source_cfg['val_id_sha256']!=VAL_SHA
-            or Path(source_cfg['dataset']).resolve()!=root):
+            or (not bundled_stage0 and Path(source_cfg['dataset']).resolve()!=root)):
         raise ValueError('Unexpected supervised provenance')
     model, checkpoint = load_checkpoint(Path(cfg['checkpoint']),cfg['student_sha256'])
     if checkpoint['metrics']['epoch']!=20 or list(checkpoint['spec']['ce_class_weights'])!=source_cfg['ce_weights']:

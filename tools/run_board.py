@@ -1,6 +1,6 @@
 """Program the AX7021B over JTAG, verify its DDR outputs and record board timing."""
 import argparse
-from program_binary import encode_program
+from program_binary import encode_program, validate_weights
 import errno
 import hashlib
 import json
@@ -61,6 +61,13 @@ def verify(actual, expected, label):
         raise RuntimeError(f"{label}: first differing byte {pos}: {actual[pos]} vs {expected[pos]}")
 
 
+def check_reference(graph, reference, rgb_digest):
+    fixed = load(reference/"int8_metrics.json")
+    if (fixed["weights_sha256"] != graph["weights_sha256"] or fixed["rgb_sha256"] != rgb_digest or
+            fixed.get("program_sha256", graph["program_sha256"]) != graph["program_sha256"]):
+        raise ValueError("Reference, package and input versions differ")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--package", type=Path, default=DEFAULT_PACKAGE)
@@ -97,7 +104,13 @@ def main():
     graph = load(build/"model/graph.json")
     if sha(build/"model/program.bin") != graph["program_sha256"] or program != encode_program(graph):
         raise ValueError("Program hash differs from graph")
+    validate_weights(build/"model/weights.bin", graph)
     if args.verify_package:
+        smoke = build/"smoke_test"
+        rgb_digest = sha(smoke/"sample_rgb.bin")
+        if load(smoke/"samples.json")["rgb_sha256"] != rgb_digest:
+            raise ValueError("Bundled smoke RGB differs from samples.json")
+        check_reference(graph, smoke, rgb_digest)
         print(f"Verified {len(manifest['sha256'])} files in {build}")
         return
     if args.out is None:
@@ -127,12 +140,9 @@ def main():
     firmware = build / "model"
     samples = load(args.baseline/"samples.json")
     rgb = args.baseline.resolve()/"sample_rgb.bin"
-    if sha(rgb) != samples["rgb_sha256"] or sha(firmware/"weights.bin") != graph["weights_sha256"]:
-        raise ValueError("RGB or weight hash differs from its manifest")
-    fixed_report = load(args.reference/"int8_metrics.json")
-    if (fixed_report["weights_sha256"] != graph["weights_sha256"] or
-            fixed_report["rgb_sha256"] != samples["rgb_sha256"]):
-        raise ValueError("Reference, package and input versions differ")
+    if sha(rgb) != samples["rgb_sha256"]:
+        raise ValueError("RGB hash differs from its manifest")
+    check_reference(graph, args.reference, samples["rgb_sha256"])
     args.out.mkdir(parents=True, exist_ok=False)
     mode = {"smoke":0, "batch":1, "long":2}[args.mode]
     count = 1 if not mode else len(samples["frames"])

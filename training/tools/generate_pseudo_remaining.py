@@ -2,6 +2,7 @@
 import argparse
 import csv
 import fcntl
+import hashlib
 import json
 import random
 import shutil
@@ -50,6 +51,14 @@ def write_csv(path, header, rows):
     temp.replace(path)
 
 
+def generator_matches(expected):
+    source = Path(original.__file__).read_bytes()
+    return expected in (
+        hashlib.sha256(source).hexdigest(),
+        hashlib.sha256(source.replace(b'\r\n', b'\n')).hexdigest(),
+    )
+
+
 def read_inventory(cfg):
     pilot = Path(cfg['pilot']).resolve()
     source = Path(cfg['audit_manifest']).resolve()
@@ -72,7 +81,7 @@ def read_inventory(cfg):
         raise ValueError('Pilot, Teacher settings or existing reports do not match')
     if file_digest(source)!=meta['manifest_sha256']:
         raise ValueError('Audited candidate CSV differs from the original pilot input')
-    if (file_digest(Path(original.__file__))!=cfg['original_source_sha256'] or
+    if (not generator_matches(cfg['original_source_sha256']) or
             file_digest(Path(settings['checkpoint']))!=settings['checkpoint_sha256']):
         raise ValueError('Teacher weight or validated generator source SHA-256 differs')
     allowed = (Path(settings['dataset'])/'bdd100k_images_100k/train').resolve()
@@ -189,7 +198,7 @@ def plan_at(out,cfg):
             or file_digest(pilot/'manifest.csv')!=ready['pilot_manifest_sha256']
             or file_digest(pilot/'generation_config.json')!=ready['pilot_config_sha256']
             or file_digest(out/'old_10k_sha256.csv')!=ready['snapshot_sha256']
-            or file_digest(Path(original.__file__))!=cfg['original_source_sha256']):
+            or not generator_matches(cfg['original_source_sha256'])):
         raise ValueError('Prechecked inputs changed; resolve provenance before generation')
     rows=read_csv(plan)
     if len(rows)!=NEW or len({r['image_id'] for r in rows})!=NEW:
