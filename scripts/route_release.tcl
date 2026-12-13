@@ -14,27 +14,62 @@ open_run synth_1
 write_hwdef -file $hwdef
 close_project
 
-open_checkpoint $optimized
+set out $build
+set start $optimized
+set threads 8
+set_param general.maxThreads $threads
+open_checkpoint $start
+opt_design -control_set_merge
+write_checkpoint [file join $out area_opt.dcp]
+set rows [dict create]
+foreach s [get_sites -filter {SITE_TYPE == SLICEL || SITE_TYPE == SLICEM}] {
+ if {[regexp {SLICE_X([0-9]+)Y([0-9]+)} $s -> x y]} {dict lappend rows $y [list $x $s]}
+}
+set reserve {}
+set n 0
+foreach y [lsort -integer [dict keys $rows]] {
+ set row [lsort -integer -index 0 [dict get $rows $y]]
+ set cnt [expr {(($n+1)*3650)/[dict size $rows]-($n*3650)/[dict size $rows]}]
+ foreach pair [lrange $row 0 [expr {$cnt-1}]] {lappend reserve [lindex $pair 1]}
+ incr n
+}
+if {[llength $reserve]!=3650} {error "Bad slice reserve"}
+set_property PROHIBIT true [get_sites $reserve]
+set fd [open [file join $out reserved.txt] w]
+puts $fd [join $reserve "\n"]
+close $fd
+
+report_utilization -file [file join $out utilization_opt.rpt]
 place_design -directive ExtraNetDelay_high
+write_checkpoint [file join $out placed.dcp]
+report_utilization -file [file join $out utilization_placed.rpt]
+report_timing_summary -delay_type min_max -report_unconstrained -file [file join $out timing_placed.rpt]
 phys_opt_design -directive AggressiveFanoutOpt
+write_checkpoint [file join $out preroute_physopt.dcp]
+report_utilization -file [file join $out utilization_preroute_physopt.rpt]
+report_timing_summary -delay_type min_max -report_unconstrained -file [file join $out timing_preroute_physopt.rpt]
 route_design -directive Explore -tns_cleanup
+write_checkpoint [file join $out routed.dcp]
+report_utilization -file [file join $out utilization_routed.rpt]
+report_timing_summary -delay_type min_max -report_unconstrained -file [file join $out timing_routed.rpt]
 phys_opt_design
-report_timing_summary -delay_type min_max -max_paths 20 -file [file join $build timing.rpt]
-report_utilization -file [file join $build utilization.rpt]
-write_checkpoint [file join $build system.dcp]
+write_checkpoint [file join $out system.dcp]
+report_utilization -file [file join $out utilization_system.rpt]
+report_timing_summary -delay_type min_max -max_paths 20 -file [file join $out timing.rpt]
+report_utilization -file [file join $out utilization.rpt]
+set marker [open [file join $out acceptance.txt] w]
+set clock [get_clocks clk_fpga_0]
+set actual [expr {1000.0 / [get_property PERIOD $clock]}]
 foreach delay {max min} {
     set path [lindex [get_timing_paths -delay_type $delay -max_paths 1] 0]
     if {$path eq ""} {error "Missing $delay timing path"}
     set margin($delay) [get_property SLACK $path]
 }
-set clock [get_clocks -quiet clk_fpga_0]
-if {[llength $clock] != 1} {error "Missing FCLK0 clock"}
-set actual [expr {1000.0 / [get_property PERIOD $clock]}]
-if {abs($actual - 125.0) > 0.02} {error "Unexpected FCLK0: $actual MHz"}
-set marker [open [file join $build acceptance.txt] w]
 puts $marker [format "requested_mhz=125\nactual_mhz=%.6f\nWNS_ns=%s\nWHS_ns=%s" $actual $margin(max) $margin(min)]
 close $marker
-if {$margin(max) < 0 || $margin(min) < 0} {error "Release timing failed: $margin(max) / $margin(min) ns"}
-set bit [file join $build system.bit]
+if {abs($actual-125.0)>0.02 || $margin(max)<0 || $margin(min)<0} {
+    error "Release timing failed: $actual MHz, $margin(max) / $margin(min) ns"
+}
+set bit [file join $out system.bit]
 write_bitstream -file $bit
-write_sysdef -hwdef $hwdef -bitfile $bit -file [file join $build system.hdf]
+write_sysdef -hwdef $hwdef -bitfile $bit -file [file join $out system.hdf]

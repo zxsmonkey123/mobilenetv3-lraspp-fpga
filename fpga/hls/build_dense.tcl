@@ -30,9 +30,9 @@ csim_design -O
 if {$action in {csim vectors}} {exit}
 csynth_design
 if {$action in {cosim_retimed cosim_stem_retimed}} {
-    set python [expr {[info exists ::env(PYTHON)] ? $::env(PYTHON) : "python"}]
-    puts [exec $python -B [file join $root scripts retime_point_mul.py] \
-          [file join [pwd] $project solution syn verilog point_mul.v]]
+    foreach rtl {twin_mul.v dw_pair_mul.v} {
+        file copy -force [file join $root fpga rtl $rtl] [file join [pwd] $project solution syn verilog]
+    }
 }
 if {$action in {cosim cosim_retimed cosim_stem cosim_stem_retimed}} {
     cosim_design -rtl verilog -tool xsim -trace_level all

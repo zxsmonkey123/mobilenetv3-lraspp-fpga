@@ -1,5 +1,5 @@
-if {$argc ni {6 7}} {error "Expected <count> <logits> <masks> <trace bytes> <stress count> <extra file> <words per timing row>"}
-lassign $argv count logits masks trace stress extra words
+if {$argc ni {6 7 9}} {error "Expected <count> <logits> <masks> <trace bytes> <stress count> <extra file> <words per timing row>"}
+lassign $argv count logits masks trace stress extra words profile_rows profile_file
 if {$argc == 6} {set words 1}
 connect
 targets -set -filter {name =~ "ARM*#0"}
@@ -33,6 +33,9 @@ if {$stress > 0} {
     mrd -bin -file $logits [expr {0x11000000+$slot*11520}] [expr {11520/4}]
     mrd -bin -file $masks [expr {0x13000000+$slot*184320}] [expr {184320/4}]
 }
+if {$argc == 9} {
+    if {$profile_rows < 1 || $profile_rows > 2048} {error "Invalid profile record count"}
+    mrd -bin -file $profile_file 0x18000000 [expr {$profile_rows*12}]
+}
 disconnect
 exit
-

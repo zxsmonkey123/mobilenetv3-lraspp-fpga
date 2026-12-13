@@ -51,6 +51,8 @@ extern uint64_t stage_ticks[KIND_COUNT];
 void inference_publish_arena(void);
 int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
               const uint8_t *gates,uint8_t *dst);
+int fpga_gate_fusion_enabled(unsigned gate);
+int fpga_gate_fusion_start(const Op *,const Op *,const Op *,const uint8_t *,const uint8_t *,uint8_t *,int);
 int fpga_spatial(const Op *a,const Op *b,const Op *out,const uint8_t *src,
                  const uint8_t *other,uint8_t *dst);
 void handoff_cache(const uint8_t *addr,unsigned bytes,int publish);

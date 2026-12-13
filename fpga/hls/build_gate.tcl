@@ -12,7 +12,7 @@ if {[info exists ::env(MOBILENET_GATE_POOL_SERIAL)] && $::env(MOBILENET_GATE_POO
 }
 if {[info exists ::env(MOBILENET_GATE_BURST)] && $::env(MOBILENET_GATE_BURST) eq "1"} {
     append name b
-    append flags " -DGATE_WIDE_BURST"
+    append flags " -DGATE_WIDE_BURST -DGATE_APPLY_LANES=2"
 }
 append name "_05"
 open_project -reset $name

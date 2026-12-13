@@ -7,13 +7,13 @@ if (!(Test-Path -LiteralPath "$Bsp/include/xparameters.h") -or !(Test-Path -Lite
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out=(Resolve-Path -LiteralPath $Out).Path
 $gcc=Join-Path $SdkRoot 'gnu/aarch32/nt/gcc-arm-none-eabi/bin/arm-none-eabi-gcc.exe'
-$cpu=@('-mcpu=cortex-a9','-mfpu=vfpv3','-mfloat-abi=hard')
+$cpu=@('-mcpu=cortex-a9','-mfpu=neon','-mfloat-abi=hard')
 $objects=foreach ($unit in 'board_main','inference') {
     $obj=Join-Path $Out "$unit.o"
     & $gcc @cpu -Wall -O3 -c "-I$Bsp/include" -o $obj "$root/board/$unit.c"
     if ($LASTEXITCODE) { throw "Compiler failed for $unit" }
     $obj
 }
-& $gcc @cpu '-Wl,-build-id=none' "-specs=$root/board/Xilinx.spec" "-Wl,-T,$root/board/lscript.ld" "-L$Bsp/lib" -o "$Out/mobilenet.elf" @objects '-Wl,--start-group,-lxil,-lgcc,-lc,--end-group'
+& $gcc @cpu '-Wl,-build-id=none,--strip-debug' "-specs=$root/board/Xilinx.spec" "-Wl,-T,$root/board/lscript.ld" "-L$Bsp/lib" -o "$Out/mobilenet.elf" @objects '-Wl,--start-group,-lxil,-lgcc,-lc,--end-group'
 if ($LASTEXITCODE) { throw 'ELF link failed' }
 Get-FileHash -Algorithm SHA256 -LiteralPath "$Out/mobilenet.elf"

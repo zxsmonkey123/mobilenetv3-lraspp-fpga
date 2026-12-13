@@ -49,13 +49,14 @@ int main() {
     auto q=transfer(weights.data()+b.quant,c.quant-b.quant+16*88,1152);
     const unsigned mirror_words=tensor_bytes(&c)/8;
     std::vector<word64> out(200000,0), image(200000,0), writer(200000,0);
+    hls::stream<word64> gate_projection;
     for (unsigned index=0;index<2;++index) {
         const unsigned debug=1-index;
         std::fill(writer.begin(),writer.end(),0);
         fastconv(x.data(),w.data(),q.data(),out.data(),
                  a.h,a.w,3,b.h,b.w,11,1,1,debug ? mirror_words*8 : 0,
                  0x48001U | (debug ? 0x10000U : 0),0,a.zero,b.zero,
-                 b.clip | (c.clip<<8) | (c.zero<<16),0,writer.data(),image.data());
+                 b.clip | (c.clip<<8) | (c.zero<<16),0,writer.data(),image.data(),0,gate_projection);
         if (debug && !verify(writer.data()+mirror_words,trace.data()+offsets[13],tensor_bytes(&b),13)) return 3;
         if (!verify(writer.data(),trace.data()+offsets[14],tensor_bytes(&c),14)) return 2;
         if (!debug) for (unsigned i=0;i<mirror_words;++i) if (writer[mirror_words+i]!=0) return 4;
@@ -71,7 +72,7 @@ int main() {
         fastconv(x.data(),w.data(),q.data(),out.data(),a18.h,a18.w,3,pw.h,pw.w,12,1,1,
                  debug ? post_words*8 : 0,0x88001U | (debug ? 0x10000U : 0),0,a18.zero,pw.zero,
                  pw.clip | (dw.clip<<8) | (dw.zero<<16) | (act.zero<<24),
-                 (act.data-pw.data)/8,writer.data(),image.data());
+                 (act.data-pw.data)/8,writer.data(),image.data(),0,gate_projection);
         if (debug && !verify(writer.data()+post_words,trace.data()+offsets[18],tensor_bytes(&act),18)) return 5;
         if (!verify(writer.data(),trace.data()+offsets[20],tensor_bytes(&post),20)) return 6;
         if (!debug) for (unsigned i=0;i<tensor_bytes(&act)/8;++i) if (writer[post_words+i]!=0) return 7;

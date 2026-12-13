@@ -1,4 +1,4 @@
-param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='pipelined_stem',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
+param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v21',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b' }
@@ -48,8 +48,11 @@ try {
             New-Item -ItemType Directory -Force $wrapped | Out-Null
             Copy-Item -Recurse -LiteralPath $ip -Destination $wrapped
             $ip=Join-Path $wrapped 'ip'
-            & $Python -B scripts/retime_point_mul.py "$ip/hdl/verilog/point_mul.v"
-            if ($LASTEXITCODE) { throw 'Point multiplier retiming failed' }
+            if (!(Test-Path "$ip/hdl/verilog/twin_mul.v")) {throw "Missing paired multiplier"}
+            foreach ($unit in "twin_mul","dw_pair_mul") {
+                if (!(Test-Path "$ip/hdl/verilog/$unit.v")) {throw "Missing $unit"}
+                Copy-Item "fpga/rtl/$unit.v" "$ip/hdl/verilog/$unit.v" -Force
+            }
             & $Python -B scripts/add_dw_read_counter.py $ip
             if ($LASTEXITCODE) { throw 'AXI counter installation failed' }
             & $Python -B scripts/install_pool_tap.py $ip

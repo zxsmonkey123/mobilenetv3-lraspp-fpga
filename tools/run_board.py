@@ -1,6 +1,6 @@
 """Program the AX7021B over JTAG, verify its DDR outputs and record board timing."""
 import argparse
-from program_binary import encode_program
+from program_binary import encode_program, validate_layout, validate_weights
 import errno
 import hashlib
 import json
@@ -61,6 +61,13 @@ def verify(actual, expected, label):
         raise RuntimeError(f"{label}: first differing byte {pos}: {actual[pos]} vs {expected[pos]}")
 
 
+def check_reference(graph, reference, rgb_digest):
+    fixed = load(reference/"int8_metrics.json")
+    if (fixed["weights_sha256"] != graph["weights_sha256"] or fixed["rgb_sha256"] != rgb_digest or
+            fixed.get("program_sha256", graph["program_sha256"]) != graph["program_sha256"]):
+        raise ValueError("Reference, package and input versions differ")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--package", type=Path, default=DEFAULT_PACKAGE)
@@ -71,16 +78,28 @@ def main():
     parser.add_argument("--no-line13-fused",action="store_true")
     parser.add_argument("--no-stem-fused", action="store_true", help="Disable op 2 to 3 fusion")
     parser.add_argument("--no-line-fused", action="store_true", help="Disable op 10 to 11 fusion")
-    parser.add_argument("--serial", action="store_true", help="Disable asynchronous scheduling")
     parser.add_argument("--baseline", type=Path)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--reload-model", action="store_true",
-                        help="Restart resident firmware with new model files and the same smoke RGB")
+                        help="Reuse the resident bitstream and identical RGB after a full load")
     parser.add_argument("--verify-package", action="store_true")
+    parser.add_argument("--prefetch", action="store_true")
+    parser.add_argument("--prefetch-op79", action="store_true")
+    parser.add_argument("--fuse-op79", action="store_true")
+    parser.add_argument("--fuse-op89", action="store_true")
+    parser.add_argument("--fuse-op100", action="store_true")
+    parser.add_argument("--dw-prefetch", type=int, choices=range(256))
+    parser.add_argument("--extra-fusions", type=int, choices=range(64))
+    parser.add_argument("--short-profile", choices=("off", "on"),
+                        help="Run 16 measured frames after the usual warmup using a diagnostic ELF")
     args = parser.parse_args()
-    if args.reload_model and args.mode != "smoke":
-        parser.error("--reload-model requires the same resident smoke RGB")
+    if args.fuse_op79 and not args.prefetch_op79:
+        parser.error("--fuse-op79 requires --prefetch-op79")
+    prefetch_mode = (16 * int(args.fuse_op100) | 8 * int(args.fuse_op89)
+                     | 4 * int(args.fuse_op79) | 2 * int(args.prefetch_op79) | int(args.prefetch))
+    if args.short_profile and args.mode != "long":
+        parser.error("--short-profile requires --mode long")
     build = args.package.resolve()
     manifest = load(build / "manifest.json")
     for name, expected in manifest["sha256"].items():
@@ -95,9 +114,20 @@ def main():
                 raise ValueError("Input RGB LUT differs from the bitstream table")
     program = (build/"model/program.bin").read_bytes()
     graph = load(build/"model/graph.json")
+    if dynamic:
+        validate_layout(graph, line_fused=manifest.get("default_line_fused", False))
     if sha(build/"model/program.bin") != graph["program_sha256"] or program != encode_program(graph):
         raise ValueError("Program hash differs from graph")
+    validate_weights(build/"model/weights.bin", graph)
+    if args.verify_package and not manifest.get("bundled_smoke"):
+        print("Verified deployment files. Supply matching --baseline and --reference for board tests.")
+        return
     if args.verify_package:
+        smoke = build/"smoke_test"
+        rgb_digest = sha(smoke/"sample_rgb.bin")
+        if load(smoke/"samples.json")["rgb_sha256"] != rgb_digest:
+            raise ValueError("Bundled smoke RGB differs from samples.json")
+        check_reference(graph, smoke, rgb_digest)
         print(f"Verified {len(manifest['sha256'])} files in {build}")
         return
     if args.out is None:
@@ -105,6 +135,8 @@ def main():
     if bool(args.baseline) != bool(args.reference):
         parser.error("--baseline and --reference must be supplied together")
     bundled_smoke = args.baseline is None
+    if bundled_smoke and not manifest.get("bundled_smoke"):
+        parser.error("This model requires --baseline and --reference")
     if bundled_smoke and args.mode != "smoke":
         parser.error("Batch and long modes require --baseline and --reference")
     if bundled_smoke:
@@ -116,7 +148,7 @@ def main():
     args.variant = "post_fusedrom"
     args.firmware = manifest["firmware"]
     line_fused = bool(manifest.get("default_line_fused")) and not args.no_line_fused
-    schedule = 0 if args.serial else 2
+    schedule = 2
     acceptance = dict(line.split("=", 1) for line in (build / "acceptance.txt").read_text().splitlines())
     signed = dict(line.split("=", 1) for line in (build / "signoff_pass.txt").read_text().splitlines())
     for timing in (acceptance, signed):
@@ -127,12 +159,9 @@ def main():
     firmware = build / "model"
     samples = load(args.baseline/"samples.json")
     rgb = args.baseline.resolve()/"sample_rgb.bin"
-    if sha(rgb) != samples["rgb_sha256"] or sha(firmware/"weights.bin") != graph["weights_sha256"]:
-        raise ValueError("RGB or weight hash differs from its manifest")
-    fixed_report = load(args.reference/"int8_metrics.json")
-    if (fixed_report["weights_sha256"] != graph["weights_sha256"] or
-            fixed_report["rgb_sha256"] != samples["rgb_sha256"]):
-        raise ValueError("Reference, package and input versions differ")
+    if sha(rgb) != samples["rgb_sha256"]:
+        raise ValueError("RGB hash differs from its manifest")
+    check_reference(graph, args.reference, samples["rgb_sha256"])
     args.out.mkdir(parents=True, exist_ok=False)
     mode = {"smoke":0, "batch":1, "long":2}[args.mode]
     count = 1 if not mode else len(samples["frames"])
@@ -154,7 +183,7 @@ def main():
     line_mode, layer_counters = None, []
     stem_mode, stem_counters = None, []
     trace_bytes = stress_count = wall_us = 0
-    stress_last = conv_split = None
+    stress_last = conv_split = profile = None
     pool_writer = None
     pool_fused = None
     pipeline = None
@@ -163,6 +192,8 @@ def main():
         program_args = [build, mode, count, rgb, hex(crc), schedule, int(line_fused), hex(zlib.crc32(program))]
         if has_stem_line:
             program_args.append(int(stem_requested))
+        if not args.reload_model:
+            program_args.extend(("full_crc", hex(zlib.crc32(rgb.read_bytes()))))
         if args.reload_model:
             elf_header = (build/"mobilenet.elf").read_bytes()[:28]
             if elf_header[:6] != b"\x7fELF\x01\x01":
@@ -173,6 +204,14 @@ def main():
             program_args.append(f"line13_{int(line13_requested)}")
         if has_line18:
             program_args.append(f"line18_{int(line18_requested)}")
+        if args.short_profile:
+            program_args.append("profile_2" if args.short_profile == "on" else "profile_1")
+        if prefetch_mode:
+            program_args.append(f"prefetch_{prefetch_mode}")
+        if args.extra_fusions is not None:
+            program_args.append(f"extra_fusion_{args.extra_fusions}")
+        if args.dw_prefetch is not None:
+            program_args.append(f"dw_prefetch_{args.dw_prefetch}")
         program = xsct(args.xsct, "program_board.tcl", program_args,
                        args.out/"program.log", 420)
         if "JTAG_STARTED" not in program:
@@ -224,6 +263,10 @@ def main():
                 pool_writer = tuple(map(int, fields[1:]))
             if kind == "POOL_FUSED":
                 pool_fused = tuple(map(int, fields[1:]))
+            if kind == "PREFETCH" and int(fields[1]) != prefetch_mode:
+                raise RuntimeError("Unexpected firmware prefetch state")
+            if kind == "PROFILE":
+                profile = tuple(map(int, fields[1:]))
             if kind == "STRESS_LAST":
                 stress_last = int(fields[1]),int(fields[2],16),int(fields[3],16)
             if kind == "PIPELINE":
@@ -249,7 +292,18 @@ def main():
         raise RuntimeError("Missing or incorrect stem-fusion mode or counters")
     outputs = args.out/"board_logits.bin", args.out/"board_masks.bin"
     extra = args.out/("board_trace.bin" if trace_bytes else "long_latency_us.bin")
-    upload = xsct(args.xsct, "read_board.tcl", [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,timing_words],
+    read_args = [count if mode < 2 else 0,*outputs,trace_bytes,stress_count,extra,timing_words]
+    if args.short_profile:
+        if profile is None:
+            raise RuntimeError("Diagnostic firmware did not report profile status")
+        profile_mode, profile_rows, timer_hz = profile
+        if (args.short_profile == "on" and (profile_mode != 2 or not 0 < profile_rows <= 2048)
+                or args.short_profile == "off" and (profile_mode != 1 or profile_rows != 0)
+                or timer_hz <= 0):
+            raise RuntimeError(f"Invalid profile status: {profile}")
+        if profile_rows:
+            read_args.extend((profile_rows, args.out/"operator_profile.bin"))
+    upload = xsct(args.xsct, "read_board.tcl", read_args,
                   args.out/"readback.log", 600)
     match = re.search(r"LIVE_FCLK_MHZ=([0-9.]+)",upload)
     if not match or abs(float(match[1])-float(acceptance["actual_mhz"])) > 0.02:
@@ -274,10 +328,10 @@ def main():
         result.update(line18_fused=bool(line18_mode), line18_counters=line18_counters)
     if mode:
         expected_count = count if mode == 1 else stress_count
-        expected_inflight = 2 if schedule else 1
+        expected_inflight = min(3,expected_count) if schedule else 1
         if pipeline != (expected_count,expected_count,expected_inflight,0):
             raise RuntimeError(f"Invalid pipeline accounting: {pipeline}")
-        result.update(async_mask=bool(schedule), mask_schedule=schedule, resident_rgb=False,
+        result.update(async_mask=bool(schedule), mask_schedule=schedule, resident_rgb=args.reload_model,
                       max_inflight=pipeline[2],
                       submitted_frames=pipeline[0], completed_frames=pipeline[1],
                       dropped_frames=pipeline[3], reordered_frames=0)
@@ -392,7 +446,8 @@ def main():
                                          "mask_elapsed_us","mask_cache_us"])
         if has_stem_line:
             result["telemetry_columns"].append("mask_after_next_start_us")
-        if wall_us < 60_000_000 or len(times) != stress_count or not np.all(times):
+        wrong_duration = stress_count != 16 or wall_us <= 0 if args.short_profile else wall_us < 60_000_000
+        if wrong_duration or len(times) != stress_count or not np.all(times):
             raise RuntimeError("Long run incomplete")
         if stress_last is None or stress_last[0] != (stress_count-1)%count:
             raise RuntimeError("Missing last-frame stress check")
@@ -408,6 +463,36 @@ def main():
                       last_frame_byte_exact=True,
                       sustained_fps=stress_count*1e6/wall_us,
                       end_to_end=summary(times), latency_sha256=sha(extra))
+    if args.short_profile:
+        result.update(profile_mode=args.short_profile, profile_rows=profile_rows, arm_timer_hz=timer_hz)
+        if profile_rows:
+            blob = args.out/"operator_profile.bin"
+            if blob.stat().st_size != profile_rows*48:
+                raise RuntimeError("Incorrect profile readback length")
+            result["operator_profile_sha256"] = sha(blob)
+    result["prefetch"] = args.prefetch
+    result["prefetch_op79"] = args.prefetch_op79
+    result["fuse_op89"] = args.fuse_op89
+    result["fuse_op100"] = args.fuse_op100
+    if args.extra_fusions is not None:
+        actual = re.findall(r"^EXTRA_FUSION,(\d+)\s*$", (args.out / "uart.log").read_text(), re.M)
+        if actual != [str(args.extra_fusions)]:
+            raise RuntimeError(f"Unexpected extra fusion mask: {actual}")
+        result["extra_fusions"] = args.extra_fusions
+    if args.dw_prefetch is not None:
+        actual = re.findall(r"^DW_PREFETCH,(\d+)\s*$", (args.out / "uart.log").read_text(), re.M)
+        if actual != [str(args.dw_prefetch)]:
+            raise RuntimeError(f"Unexpected depthwise prefetch mask: {actual}")
+    result["prefetch_mode"] = prefetch_mode
+    result["fuse_op79"] = args.fuse_op79
+    if mode and count == 100 and not args.short_profile and samples["rgb_sha256"] == manifest.get("benchmark_rgb_sha256"):
+        xsct(args.xsct, "read_chain.tcl", [args.out, result["completed_frames"], args.mode],
+             args.out/"chain_read.log", 180)
+        subprocess.run([sys.executable, str(ROOT/"tools/analyze_chain.py"), str(args.out.parent),
+                        args.out.name, str(build/"smoke_test/fixed_head.bin"), args.mode], check=True)
+        if mode == 2:
+            from end_to_end import audit
+            audit(args.out)
     report(args.out/"performance.json",result)
     print(json.dumps(result,indent=2),flush=True)
 

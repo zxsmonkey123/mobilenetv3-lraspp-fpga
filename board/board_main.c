@@ -1,10 +1,12 @@
+#define USE_SE 1
+#define HEAD 1
+#define FAST 1
 #include "inference.h"
 #include "fixed.h"
 #include "runtime_options.h"
 #include "xmaskpost_hw.h"
 #include "xchannelgate_hw.h"
 #include "xspatialops_hw.h"
-#include "xaxidma.h"
 #include "xfastconv_hw.h"
 #include "xil_cache.h"
 #include "xil_io.h"
@@ -31,13 +33,15 @@
 #define LOGIT_BYTES (LOGIT_H*LOGIT_W*LOGIT_C)
 #define LIMIT 100U
 
-static XAxiDma dma;
 static uint8_t staging[IMG_BYTES] __attribute__((aligned(64)));
 static unsigned trace_bytes;
 static int trace_overflow;
 static uint32_t crc_table[256];
 static XTime layer_time,cache_time,conv_kind_ticks[3];
 static const Op *ops;
+static XTime fused_gate_started;
+static uint8_t gate_fused[MAX_OPS];
+static int finish_gate(XTime start);
 static unsigned op_count;
 static uint8_t resize_lut[4088] __attribute__((aligned(64)));
 static int line_debug, line_fused, stem_fused, line13_fused, line18_fused;
@@ -64,6 +68,41 @@ static XTime ticks(void) {
 static uint32_t us(XTime delta) {
     return (uint32_t)(delta*1000000ULL/COUNTS_PER_SECOND);
 }
+enum { PROFILE_FRAMES=16, PROFILE_MAX=PROFILE_FRAMES*128, PROFILE_MISSING=0xffffffffU };
+#define PROFILE_DDR 0x18000000U
+typedef struct {
+    uint32_t sequence,input,first_op,last_op,kind,setup_ticks,elapsed_ticks,aux_ticks,
+             cycles,read_beats,write_gmem_beats,write_gmemout_beats;
+} ProfileRow;
+_Static_assert(sizeof(ProfileRow)==48,"profile record size");
+_Static_assert(PROFILE_DDR+PROFILE_MAX*sizeof(ProfileRow)<=XPAR_PS7_DDR_0_S_AXI_HIGHADDR,"profile DDR bounds");
+static unsigned profile_mode, profile_count, profile_sequence, profile_input;
+static int profile_active, profile_overflow;
+static XTime profile_mask_cache_ticks;
+static ProfileRow *const profile_rows=(ProfileRow *)PROFILE_DDR;
+
+static void profile_add(unsigned kind,unsigned first,unsigned last,XTime setup,XTime elapsed,XTime aux,
+                        unsigned cycles,unsigned reads,unsigned w0,unsigned w1) {
+    if (profile_count>=PROFILE_MAX) {
+        profile_overflow=1;
+        return;
+    }
+    profile_rows[profile_count++]=(ProfileRow){profile_sequence,profile_input,first,last,kind,
+        setup,elapsed,aux,cycles,reads,w0,w1};
+}
+
+static void profile_cpu(unsigned kind,unsigned first,XTime setup,XTime elapsed,XTime aux) {
+    profile_add(kind,first,first,setup,elapsed,aux,PROFILE_MISSING,PROFILE_MISSING,
+                PROFILE_MISSING,PROFILE_MISSING);
+}
+
+static void read_conv_counters(unsigned base,unsigned values[4]) {
+    values[0]=Xil_In32(base+0xdc);
+    values[1]=Xil_In32(base+0xd4);
+    values[2]=Xil_In32(base+0xe0);
+    values[3]=Xil_In32(base+0xe4);
+}
+
 enum { PADDED_BYTES=LOGIT_H*LOGIT_W*8 };
 static uint8_t padded_output[2][PADDED_BYTES] __attribute__((aligned(64)));
 typedef struct {
@@ -102,19 +141,45 @@ static int launch_deferred_mask(void) {
     return 0;
 }
 
+static uint32_t slice[3][256];
 static void init_crc(void) {
     for (unsigned i=0;i<256;++i) {
         uint32_t crc=i;
         for (unsigned b=0;b<8;++b) crc=(crc>>1)^(0xEDB88320U & -(crc&1U));
         crc_table[i]=crc;
     }
+    for (unsigned i=0;i<256;++i) {
+        uint32_t c=crc_table[i];
+        for (unsigned k=0;k<3;++k) {
+            c=(c>>8)^crc_table[c&255U];
+            slice[k][i]=c;
+        }
+    }
 }
 static uint32_t crc32(const uint8_t *bytes,unsigned size) {
     uint32_t crc=~0U;
+    while (size>=4) {
+        uint32_t data;
+        memcpy(&data,bytes,4);
+        data^=crc;
+        crc=slice[2][data&255U]^slice[1][(data>>8)&255U]^
+            slice[0][(data>>16)&255U]^crc_table[data>>24];
+        bytes+=4;
+        size-=4;
+    }
     for (unsigned i=0;i<size;++i) crc=(crc>>8)^crc_table[(crc^bytes[i])&255U];
     return ~crc;
 }
 static void reg(unsigned offset,uint32_t value) {
+    // Only persistent shape/quantization registers. Never suppress a start or pool event.
+    static uint32_t last[15];
+    static unsigned valid;
+    if (offset>=0x30 && offset<=0xa0 && !(offset&7)) {
+        unsigned i=(offset-0x30)/8;
+        if ((valid&(1U<<i)) && last[i]==value) return;
+        last[i]=value;
+        valid|=1U<<i;
+    }
     Xil_Out32(XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR+offset,value);
 }
 #ifdef MOBILENET_RGB_STEM
@@ -143,12 +208,14 @@ int fpga_finish_pool(const Op *input, const Op *output,
                      uint8_t *dst) {
     if (pool_owner!=input) return 0;
     pool_owner=NULL;
+    const XTime profile_start=profile_active ? ticks() : 0;
     const int32_t center=(int32_t)(input->h*input->w*input->zero);
     const unsigned channels=pad8(input->c);
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base+0xc0)&0x80000000U)) return -1;
     for (unsigned k=0;k<channels;++k)
         dst[k]=requant_u8((int32_t)Xil_In32(base+0xc4)-center,output->mult,output->shift,output->zero,0);
+    if (profile_active) profile_cpu(1,output-ops,0,ticks()-profile_start,0);
     if (config[1]==0) {
         ++pool_count;
         pool_bytes+=input->h*input->w*channels;
@@ -156,6 +223,76 @@ int fpga_finish_pool(const Op *input, const Op *output,
     return 1;
 }
 #endif
+
+#include <arm_neon.h>
+static unsigned pending_id,owner_seq,owner_input;
+static uint8_t *owner_arena;
+static XTime pool_ticks,neon_ticks,hidden_ticks,gate_ticks,add_wait,spin_ticks;
+static unsigned covered,drained;
+static void se_conv(unsigned id,const uint8_t *x,uint8_t *y,const uint8_t *lut) {
+    const Op *o=ops+id,*in=ops+o->a;
+    const int8_t *w=(const int8_t *)(WEIGHTS+o->data);
+    const int32_t *q=(const int32_t *)(WEIGHTS+o->quant);
+    unsigned ic=pad8(in->c);
+    int16x8_t data[36];
+    for(unsigned j=0;j<ic/8;j++)
+        data[j]=vreinterpretq_s16_u16(vsubl_u8(vld1_u8(x+8*j),vdup_n_u8(in->zero)));
+    for(unsigned i=0;i<pad8(o->c);i+=8) {
+        int32x4_t acc[8];
+        for(unsigned l=0;l<8;l++) acc[l]=vdupq_n_s32(0);
+        for(unsigned j=0;j<ic/8;j++,w+=64) {
+            int16x8_t a=data[j];
+            for(unsigned l=0;l<8;l++) {
+                int16x8_t v=vmovl_s8(vld1_s8(w+8*l));
+                acc[l]=vmlal_s16(acc[l],vget_low_s16(a),vget_low_s16(v));
+                acc[l]=vmlal_s16(acc[l],vget_high_s16(a),vget_high_s16(v));
+            }
+        }
+        for(unsigned l=0;l<8;l++,q+=4) {
+            int32x2_t t=vadd_s32(vget_low_s32(acc[l]),vget_high_s32(acc[l]));
+            int sum=q[0]+vget_lane_s32(vpadd_s32(t,t),0);
+            uint8_t code=requant_u8(sum,q[1],q[2],o->zero,o->clip);
+            y[i+l]=lut?lut[code]:code;
+        }
+    }
+}
+static int service_pool(int concurrent) {
+    if(!pending_id) return 0;
+    unsigned p=pending_id;
+    unsigned seq=profile_sequence,input=profile_input;
+    profile_sequence=owner_seq; profile_input=owner_input;
+    const Op *o=ops+p;
+    XTime st=ticks();
+    uint8_t *dst=owner_arena+o->offset;
+    if(fpga_finish_pool(ops+o->a,o,dst)!=1) return 1;
+    XTime mid=ticks();
+    pool_ticks+=mid-st;
+    if(USE_SE) {
+        uint8_t temp[288] __attribute__((aligned(16)));
+        unsigned last=p==105?107:p+3;
+        if(p!=105) {
+            se_conv(p+1,dst,temp,NULL);
+            dst=temp;
+        }
+        uint8_t *gate=owner_arena+ops[last].offset;
+        se_conv(last-1,dst,gate,(const uint8_t *)(WEIGHTS+ops[last].data));
+        handoff_cache(gate,tensor_bytes(ops+last),1);
+        // Pool storage may alias later PL outputs. Publish before returning ownership.
+        handoff_cache(owner_arena+o->offset,tensor_bytes(o),1);
+        if(profile_active) profile_add(7,p+1,last,0,ticks()-mid,0,~0U,~0U,~0U,~0U);
+    } else handoff_cache(dst,tensor_bytes(o),1);
+    XTime end=ticks();
+    neon_ticks+=end-mid;
+    if(concurrent){hidden_ticks+=end-st;covered++;} else drained++;
+    pending_id=0;
+    profile_sequence=seq;profile_input=input;
+    return 0;
+}
+int queue_pool(unsigned p,uint8_t *arena) {
+    if(pending_id || pool_owner!=ops+ops[p].a) return 1;
+    pending_id=p;owner_seq=profile_sequence;owner_input=profile_input;owner_arena=arena;
+    return 0;
+}
 
 enum { STEM_PACKED_BYTES=2*4*8*8, STEM_DW_BYTES=144, STEM_QUANT_BYTES=256 };
 static uint8_t stem_weights[STEM_PACKED_BYTES+256+STEM_DW_BYTES] __attribute__((aligned(64)));
@@ -195,6 +332,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     const unsigned slot=second ? 1 : 0;
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
+    const XTime profile_setup=profile_active ? ticks() : 0;
     reg(XFASTCONV_CONTROL_ADDR_INPUT_V_DATA,(uintptr_t)src);
     reg(XFASTCONV_CONTROL_ADDR_OUTPUT_V_DATA,(uintptr_t)dst);
     if (fused_stem || out->kernel==1
@@ -221,6 +359,10 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
          fused13 && line_debug ? (ops[13].offset-ops[14].offset) :
          fused18 && line_debug ? (ops[18].offset-ops[20].offset) : 0));
     unsigned dilation=out->dilation;
+    if (fused && (config[17]&128U)) {
+        reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
+        dilation|=0x2000U;
+    }
     if (fused) dilation|=0x8000U | (line_debug ? 0x10000U : 0);
     if (fused18) dilation|=0x88000U | (line_debug ? 0x10000U : 0);
     if (fused13) dilation|=0x48000U | (line_debug ? 0x10000U : 0);
@@ -232,6 +374,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #ifdef MOBILENET_POOL_ONE
     const Op *pooled=fused_stem ? &ops[3] : fused18 ? &ops[20] : pool_input(out,lut_offset);
     if (pooled) {
+        if(service_pool(0)) return 7;
         const unsigned groups=pad8(pooled->c)/8;
         reg(0xc0,((pooled->h*pooled->w*groups)<<6)|groups | (fused_stem && line_debug ? 1U<<25 : 0) |
             (fused18 && line_debug ? 1U<<26 : 0));
@@ -266,6 +409,20 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     if (profile_dw) dilation|=0x100U;
 #endif
 #endif
+    const int fused_gate=out->a>=0 && out==&ops[out->a+1] &&
+                         fpga_gate_fusion_enabled(out->a);
+    if (fused_gate || (out==&ops[104] && (config[15]&1U)) || (out==&ops[79] && (config[15]&2U))) {
+        reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
+        dilation|=0x2000U;
+        if (fused_gate) dilation|=0x4000U;
+    }
+    const unsigned dw_prefetch_bit=out==&ops[72] ? 1U : out==&ops[82] ? 2U : out==&ops[93] ? 4U :
+                                   out==&ops[29] ? 8U : out==&ops[40] ? 16U :
+                                   out==&ops[51] ? 32U : out==&ops[61] ? 64U : 0U;
+    if (config[17]&dw_prefetch_bit) {
+        reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
+        dilation|=0x100000U;
+    }
     reg(XFASTCONV_CONTROL_ADDR_DILATION_DATA,dilation);
     reg(XFASTCONV_CONTROL_ADDR_DEPTHWISE_DATA,out->depthwise);
     reg(XFASTCONV_CONTROL_ADDR_ZP_IN_DATA,in->zero);
@@ -288,9 +445,17 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
         writes=Xil_In32(base+0xe0)+Xil_In32(base+0xe4);
         cycles=Xil_In32(base+0xdc);
     }
+    unsigned before[4];
+    XTime configuration=0, deferred_ticks=0, deferred_cache=0;
+    if (profile_active) {
+        configuration=ticks()-profile_setup;
+        read_conv_counters(base,before);
+    }
     XTime start=ticks();
     reg(XFASTCONV_CONTROL_ADDR_AP_CTRL,1);
-    unsigned mask_poll=0;
+    if(pending_id && (out->h>1 || out==ops+104) && service_pool(1)) return 8;
+    const XTime poll_start=ticks();
+    unsigned mask_poll=0,timeout_div=0;
     while (!(Xil_In32(base)&2)) {
         if ((pending_mask || (fused_stem && deferred_mask)) && !(mask_poll++ & 31U)) {
             if (pending_mask) poll_mask();
@@ -298,15 +463,25 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
             if (fused_stem && deferred_mask &&
                 ((Xil_In32(base+0xe4)-output_beats)&0xffffffU) >
                 (ops[3].h-1)*ops[3].w*(pad8(ops[3].c)/8)) {
+                const XTime mask_setup=profile_active ? ticks() : 0;
                 if (launch_deferred_mask()) return 5;
+                if (profile_active) {
+                    deferred_ticks=ticks()-mask_setup;
+                    deferred_cache=profile_mask_cache_ticks;
+                }
             }
         }
-        if (ticks()-start>COUNTS_PER_SECOND*5ULL) {
+        if (!(++timeout_div&63U) && ticks()-start>COUNTS_PER_SECOND*5ULL) {
             xil_printf("CONV_TIMEOUT,%x,%d\r\n",Xil_In32(base),lut_offset);
             return 2;
         }
     }
+    spin_ticks+=ticks()-poll_start;
     XTime elapsed=ticks()-start;
+    if (fused_gate && finish_gate(fused_gate_started)) return 6;
+    const XTime fused_elapsed=fused_gate && profile_active ? ticks()-fused_gate_started : 0;
+    unsigned after[4];
+    if (profile_active) read_conv_counters(base,after);
     if (first || second) {
         line_us[slot]=us(elapsed);
         line_reads[slot]=(Xil_In32(base+0xd4)-reads)&0xffffffU;
@@ -355,7 +530,24 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     }
 #endif
     conv_kind_ticks[out->depthwise ? 2 : out->kernel==1 ? 0 : 1]+=elapsed;
-    if (deferred_mask && in->kind==INPUT && launch_deferred_mask()) return 5;
+    if (deferred_mask && in->kind==INPUT) {
+        const XTime mask_setup=profile_active ? ticks() : 0;
+        if (launch_deferred_mask()) return 5;
+        if (profile_active) {
+            deferred_ticks=ticks()-mask_setup;
+            deferred_cache=profile_mask_cache_ticks;
+        }
+    }
+    if (profile_active) {
+        const unsigned first_op=out-ops;
+        const unsigned last_op=fused_stem ? 3 : fused18 ? 20 : fused ? 11 : fused13 ? 14 :
+                               first_op+(lut_offset!=0);
+        for (unsigned i=0;i<4;++i) after[i]=(after[i]-before[i])&0xffffffU;
+        profile_add(0,fused_gate ? last_op-1 : first_op,last_op,fused_gate ? 0 : configuration,
+                    fused_gate ? fused_elapsed : elapsed,deferred_ticks,
+                    after[0],after[1],after[2],after[3]);
+        if (deferred_ticks) profile_cpu(6,first_op,deferred_ticks-deferred_cache,0,deferred_cache);
+    }
     return 0;
 }
 
@@ -368,8 +560,8 @@ void handoff_cache(const uint8_t *addr,unsigned bytes,int publish) {
     cache_time+=ticks()-t;
 }
 
-int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
-              const uint8_t *gates,uint8_t *dst) {
+static int start_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
+                      const uint8_t *gates,uint8_t *dst,unsigned mode) {
     const unsigned base=XPAR_CHANNELGATE_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_INPUT_V_DATA,(uintptr_t)src);
@@ -377,23 +569,101 @@ int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_OUTPUT_V_DATA,(uintptr_t)dst);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_PIXELS_DATA,a->h*a->w);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_WORDS_DATA,pad8(a->c)/8);
-    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_POOL_DATA,b==NULL);
+    Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_POOL_DATA,mode);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZA_DATA,a->zero);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZB_DATA,b ? b->zero : 0);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_ZO_DATA,out->zero);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_MUL_DATA,out->mult);
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_SHIFT_DATA,out->shift);
-    const XTime t=ticks();
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_AP_CTRL,1);
-    while (!(Xil_In32(base)&2))
-        if (ticks()-t>COUNTS_PER_SECOND) return 2;
     return 0;
 }
 
-int fpga_spatial(const Op *a,const Op *b,const Op *out,const uint8_t *src,
+static int finish_gate(XTime start) {
+    const unsigned base=XPAR_CHANNELGATE_0_S_AXI_CONTROL_BASEADDR;
+    while (!(Xil_In32(base)&2))
+        if (ticks()-start>COUNTS_PER_SECOND) return 2;
+    return 0;
+}
+
+int fpga_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
+              const uint8_t *gates,uint8_t *dst) {
+    const XTime t=ticks();
+    if (start_gate(a,b,out,src,gates,dst,b==NULL) || finish_gate(t)) return 1;
+    if (profile_active) profile_cpu(b ? 3 : 2,out-ops,0,ticks()-t,0);
+    return 0;
+}
+
+int fpga_gate_fusion_enabled(unsigned gate) {
+    return gate_fused[gate];
+}
+
+static void configure_gate_fusions(void) {
+    static const unsigned ids[]={35,46,25,57,67,8,78,88,99};
+    const unsigned requested=config[16];
+    xil_printf("EXTRA_FUSION,%d\r\n",requested);
+    for (unsigned n=0;n<sizeof(ids)/sizeof(ids[0]);++n) {
+        if (!(n<6 ? requested&(1U<<n) : config[15]&(1U<<(n-4)))) continue;
+        const unsigned i=ids[n];
+        const Op *g=&ops[i], *p=&ops[i+1];
+        if (g->kind!=MUL || g->a<0 || g->b<0) continue;
+        const Op *a=&ops[g->a], *b=&ops[g->b];
+        const unsigned words=g->w*(pad8(g->c)/8);
+        if (a->h!=g->h || a->w!=g->w || a->c!=g->c ||
+            b->h!=1 || b->w!=1 || b->c!=g->c ||
+            !words || words>1296 || (words&1) || g->h>80 || g->shift>63 ||
+            p->kind!=CONV || p->a!=(int)i || p->h!=g->h || p->w!=g->w ||
+            p->kernel!=1 || p->stride!=1 || p->padding || p->dilation!=1 || p->depthwise) continue;
+        unsigned uses=0;
+        for (unsigned j=i+1;j<op_count;++j)
+            uses+=(ops[j].a==(int)i)+(ops[j].b==(int)i);
+        if (uses!=1) continue;
+        gate_fused[i]=1;
+        xil_printf("GATE_PAIR,%d,%d,%d,%d\r\n",i,i+1,g->h,words);
+    }
+}
+int fpga_gate_fusion_start(const Op *a,const Op *b,const Op *out,const uint8_t *src,
+                           const uint8_t *gates,uint8_t *dst,int mirror) {
+    fused_gate_started=ticks();
+    return start_gate(a,b,out,src,gates,dst,mirror ? 6U : 2U);
+}
+
+static int parallel_heads(uint8_t *arena,const uint8_t *weights);
+static XTime resize_start;
+static int resize_busy;
+int join_resize(void) {
+    if(!resize_busy) return 0;
+    while(!(Xil_In32(XPAR_SPATIALOPS_0_S_AXI_CONTROL_BASEADDR)&2))
+        if(ticks()-resize_start>COUNTS_PER_SECOND) return 1;
+    if(profile_active) profile_cpu(4,109,0,ticks()-resize_start,0);
+    resize_busy=0;
+    return 0;
+}
+unsigned segment_first,segment_end=MAX_OPS,segment_slot;
+static int async_add;
+static XTime add_start,add_config;
+static unsigned add_op,add_seq,add_input;
+static int wait_add(void) {
+    const unsigned base=XPAR_SPATIALOPS_0_S_AXI_CONTROL_BASEADDR;
+        if(async_add) {
+            unsigned saved_seq=profile_sequence,saved_input=profile_input;
+            XTime wa=ticks();
+            while(!(Xil_In32(base)&2)) if(ticks()-add_start>COUNTS_PER_SECOND) return 1;
+            add_wait+=ticks()-wa;
+            if(profile_active) {
+                profile_sequence=add_seq; profile_input=add_input;
+                profile_cpu(5,add_op,add_config,ticks()-add_start,0);
+            }
+            profile_sequence=saved_seq; profile_input=saved_input; async_add=0;
+        }
+    return 0;
+}
+static int spatial_run(uint8_t *arena,const uint8_t *weights,const Op *a,const Op *b,const Op *out,const uint8_t *src,
                  const uint8_t *other,uint8_t *dst) {
     const unsigned base=XPAR_SPATIALOPS_0_S_AXI_CONTROL_BASEADDR;
+    if(wait_add()) return 1;
     if (!(Xil_In32(base)&4)) return 1;
+    const XTime profile_setup=profile_active ? ticks() : 0;
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_A_V_DATA,(uintptr_t)src);
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_B_V_DATA,(uintptr_t)(b ? other : resize_lut));
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_OUT_V_DATA,(uintptr_t)dst);
@@ -406,17 +676,41 @@ int fpga_spatial(const Op *a,const Op *b,const Op *out,const uint8_t *src,
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_MB_DATA,out->mult_b);
     const XTime start=ticks();
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_AP_CTRL,1);
+    if(b && segment_end<MAX_OPS) {
+        async_add=1; add_start=start; add_config=start-profile_setup;
+        add_op=out-ops; add_seq=profile_sequence; add_input=profile_input;
+        return 0;
+    }
+    if(segment_end==111 && !b) {
+        resize_start=start; resize_busy=1;
+        return arena ? parallel_heads(arena,weights) : 0;
+    }
+    const int err=arena ? parallel_heads(arena,weights) : 0;
     while (!(Xil_In32(base)&2))
         if (ticks()-start>COUNTS_PER_SECOND) return 2;
-    return 0;
+    if (profile_active) profile_cpu(b ? 5 : 4,out-ops,start-profile_setup,ticks()-start,0);
+    return err;
+}
+
+int fpga_spatial(const Op *a,const Op *b,const Op *out,const uint8_t *src,
+                 const uint8_t *other,uint8_t *dst) {
+    return spatial_run(NULL,NULL,a,b,out,src,other,dst);
+}
+
+int run_parallel_resize(uint8_t *arena,const uint8_t *weights) {
+    return spatial_run(arena,weights,ops+108,NULL,ops+109,arena+ops[108].offset,NULL,arena+ops[109].offset);
 }
 
 static int mask_start(Frame *frame) {
     const unsigned base=XPAR_MASKPOST_0_S_AXI_CONTROL_BASEADDR;
     if (pending_mask || !(Xil_In32(base)&4)) return 1;
     XTime setup=ticks();
-    Xil_DCacheFlushRange((INTPTR)frame->mask,MASK_BYTES);
-    frame->mask_cache_us=us(ticks()-setup);
+    // The CPU never writes these two PL output slots after startup.
+    if ((uintptr_t)frame->mask < MASKS+LIMIT*MASK_BYTES)
+        Xil_DCacheFlushRange((INTPTR)frame->mask,MASK_BYTES);
+    const XTime cache_elapsed=ticks()-setup;
+    frame->mask_cache_us=us(cache_elapsed);
+    if (profile_active) profile_mask_cache_ticks=cache_elapsed;
     Xil_Out32(base+XMASKPOST_CONTROL_ADDR_LOGITS_V_DATA,(uintptr_t)frame->padded);
     Xil_Out32(base+XMASKPOST_CONTROL_ADDR_MASK_V_DATA,(uintptr_t)frame->mask);
     frame->mask_start=ticks();
@@ -435,20 +729,17 @@ static int mask_finish(Frame *frame) {
     return 0;
 }
 
-static int dma_copy(const uint8_t *src,uint8_t *dst,unsigned bytes) {
-    if (((uintptr_t)src|(uintptr_t)dst|bytes)&7U) return 1;
-    Xil_DCacheFlushRange((INTPTR)src,bytes);
-    Xil_DCacheFlushRange((INTPTR)dst,bytes);
-    if (XAxiDma_SimpleTransfer(&dma,(UINTPTR)dst,bytes,XAXIDMA_DEVICE_TO_DMA)
-        || XAxiDma_SimpleTransfer(&dma,(UINTPTR)src,bytes,XAXIDMA_DMA_TO_DEVICE)) return 2;
-    XTime start=ticks();
-    while (XAxiDma_Busy(&dma,XAXIDMA_DMA_TO_DEVICE) || XAxiDma_Busy(&dma,XAXIDMA_DEVICE_TO_DMA)) {
-        u32 tx=XAxiDma_ReadReg(dma.RegBase,XAXIDMA_TX_OFFSET+XAXIDMA_SR_OFFSET);
-        u32 rx=XAxiDma_ReadReg(dma.RegBase,XAXIDMA_RX_OFFSET+XAXIDMA_SR_OFFSET);
-        if (((tx|rx)&XAXIDMA_ERR_ALL_MASK) || ticks()-start>COUNTS_PER_SECOND*2ULL) return 3;
-    }
-    Xil_DCacheInvalidateRange((INTPTR)dst,bytes);
-    return 0;
+static int startup_ddr_check(const uint8_t *src, unsigned bytes) {
+    Xil_DCacheInvalidateRange((INTPTR)src,bytes);
+    for (unsigned i=0;i<bytes;++i) staging[i]=(uint8_t)~src[i];
+    Xil_DCacheFlushRange((INTPTR)staging,bytes);
+    Xil_DCacheInvalidateRange((INTPTR)staging,bytes);
+    for (unsigned i=0;i<bytes;++i)
+        if ((uint8_t)(staging[i]^src[i])!=0xffU) return 1;
+    memcpy(staging,src,bytes);
+    Xil_DCacheFlushRange((INTPTR)staging,bytes);
+    Xil_DCacheInvalidateRange((INTPTR)staging,bytes);
+    return memcmp(src,staging,bytes)!=0;
 }
 static void capture(unsigned op, const uint8_t *data, unsigned bytes) {
     if (trace_overflow) return;
@@ -463,8 +754,22 @@ static void capture(unsigned op, const uint8_t *data, unsigned bytes) {
     xil_printf("OP,%d,%d,%x\r\n",op,bytes,crc32(data,bytes));
 }
 
+#include "chain_runtime.inc"
+int gate_detect(uint8_t *arena) {
+    const Op *g=ops+108;
+    XTime st=ticks();
+    if(start_gate(ops+104,ops+107,g,arena+ops[104].offset,arena+ops[107].offset,arena+g->offset,0)) return 1;
+    if(chain_feature(ops+16,arena+ops[16].offset)) return 1;
+    XTime w=ticks();
+    if(finish_gate(st)) return 1;
+    gate_ticks+=ticks()-w;
+    if(profile_active) profile_cpu(3,108,0,ticks()-st,0);
+    return 0;
+}
+
 static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned result,
                          int profile,Trace trace) {
+    if(!segment_first) {
     memset(job,0,sizeof(*job));
     job->start=ticks();
     job->sequence=sequence;
@@ -472,15 +777,16 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     job->logits=(uint8_t *)(LOGITS+result*LOGIT_BYTES);
     job->mask=(uint8_t *)(MASKS+result*MASK_BYTES);
     job->padded=padded_output[sequence%2];
+    }
     const uint8_t *rgb=(const uint8_t *)(INPUTS+input*IMG_BYTES);
     if (pending_mask) {
         poll_mask();
-        if (pending_mask) pending_mask->overlap_start=job->start;
+        if (pending_mask && !pending_mask->overlap_start) pending_mask->overlap_start=job->start;
     }
     layer_time=cache_time=0;
 #ifdef MOBILENET_POOL_ONE
     pool_count=pool_bytes=0;
-    pool_owner=NULL;
+    if(!pending_id) pool_owner=NULL;
 #endif
 #ifdef MOBILENET_PROFILE_DW
     dw_count=0;
@@ -488,16 +794,34 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
 #endif
     memset(conv_kind_ticks,0,sizeof(conv_kind_ticks));
     computing_start=job->start;
+    chain_slot=sequence%2U;
+    if(segment_end==111 || (!segment_first && segment_end==MAX_OPS)) {
+    chain_prepared[chain_slot]=0;
+    chain_valid[chain_slot]=0;
+    chain_detect_us[chain_slot]=0;
+    }
     line_debug=trace!=NULL;
     int err=inference(ops,op_count,rgb,(const uint8_t *)WEIGHTS,fpga_conv,trace,job->logits,job->padded);
     if (trace_overflow) return 1;
-    if (err) {xil_printf("FAIL,operator,%d,%d\r\n",input,err);return 1;}
-    for (unsigned i=0;i<KIND_COUNT;++i) job->stages[i]=us(stage_ticks[i]);
-    job->conv_us=us(layer_time);
-    job->cache_us=us(cache_time);
+    if (err) {
+        if (chain_enabled) {
+            chain_history.corridor=-1;
+            xil_printf("CHAIN_STOP,%d,%d,%d\r\n",sequence,input,err);
+        }
+        xil_printf("FAIL,operator,%d,%d\r\n",input,err);
+        return 1;
+    }
+    for (unsigned i=0;i<KIND_COUNT;++i) job->stages[i]+=us(stage_ticks[i]);
+    job->conv_us+=us(layer_time);
+    job->cache_us+=us(cache_time);
+    if(segment_end<MAX_OPS) return 0;
     const XTime output=ticks();
     Xil_DCacheFlushRange((INTPTR)job->logits,LOGIT_BYTES);
     job->output_us=us(ticks()-output);
+    if (chain_enabled) {
+        const uint32_t elapsed=us(ticks()-job->start);
+        chain_seg_us[chain_slot]=chain_prepared[chain_slot] ? elapsed : elapsed-chain_detect_us[chain_slot];
+    }
     return 0;
 }
 
@@ -518,6 +842,7 @@ static int retire_frame(Frame *job,int report,Timing *rows,unsigned *completed,X
             job->conv_us,job->cache_us,job->output_us,job->wait_us,
             us(job->mask_done-job->mask_start),job->mask_cache_us,job->mask_after_next_start_us};
     }
+    if (chain_enabled) chain_retire(job,*completed);
     ++*completed;
     *previous=job->mask_done;
     if (report) {
@@ -541,41 +866,92 @@ static int frame(unsigned input,unsigned result,int report,Trace trace) {
 }
 
 static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
-    const int async=schedule!=0;
-    const int after_stem=schedule==2;
-    Frame jobs[2];
+
+
+    Frame jobs[3];
     Timing *rows=mode==2 ? (Timing *)STRESS : NULL;
     unsigned submitted=0,completed=0,max_inflight=0;
+    XTime first_admitted=0;
     XTime previous=0;
+    profile_active=profile_mode==2;
+    chain_measuring=chain_enabled;
+    chain_batch=mode==1;
+    chain_history.corridor=-1;
+    if(schedule!=2) {xil_printf("FAIL,schedule\r\n");return 1;}
+    xil_printf("INTERLEAVE,18,3\r\n");
     const XTime start=ticks();
-    do {
-        if (submitted>=(CTRL-STRESS)/sizeof(Timing)) {xil_printf("FAIL,stress_capacity\r\n");return 1;}
-        Frame *job=&jobs[submitted%2];
-        const unsigned result=mode==1 ? submitted : LIMIT+submitted%2;
-        if (after_stem && submitted!=completed) deferred_mask=&jobs[completed%2];
-        if (compute_frame(job,submitted,submitted%count,result,0,NULL)) return 1;
-        if (deferred_mask) {xil_printf("FAIL,missing_stem\r\n");return 1;}
-        ++submitted;
-        if (submitted-completed>max_inflight) max_inflight=submitted-completed;
-        if (async && submitted-completed==2 &&
-            retire_frame(&jobs[completed%2],mode==1,rows,&completed,&previous)) return 1;
-        if (!after_stem && mask_start(job)) {xil_printf("FAIL,maskpost_start,%d\r\n",job->sequence);return 1;}
-        if (!async && retire_frame(job,mode==1,rows,&completed,&previous)) return 1;
-    } while (mode==1 ? submitted<count : ticks()-start<60ULL*COUNTS_PER_SECOND);
-    if (completed<submitted) {
-        Frame *last=&jobs[completed%2];
-        if (!last->mask_start && mask_start(last)) {
-            xil_printf("FAIL,maskpost_drain,%d\r\n",last->sequence);
-            return 1;
+    gate_ticks=add_wait=spin_ticks=0;
+    pool_ticks=neon_ticks=hidden_ticks=covered=drained=0;
+    const unsigned ends[]={USE_SE?8:5,17,USE_SE?25:22,USE_SE?35:32,38,USE_SE?46:43,49,USE_SE?57:54,USE_SE?67:64,70,USE_SE?78:75,USE_SE?88:85,91,USE_SE?99:96,102,104,111,113};
+    unsigned limit=mode==1 ? count : profile_mode ? PROFILE_FRAMES : 3000;
+    unsigned next[2]={0,0};
+    // Each slot is reused only after its previous frame left the compute stage.
+    for(unsigned t=0;completed<limit;++t) {
+        unsigned n;
+        if(t<8) n=0;
+        else {
+            static const unsigned char older[18]={0,1,0,1,0,1,0,1,0,1,0,1,0,1,1,1,0,1};
+            unsigned u=t-8;
+            n=1+u/18-older[u%18];
         }
-        if (retire_frame(last,mode==1,rows,&completed,&previous)) return 1;
+        if(n>=limit) {
+            if(limit==1) n=0;
+            else if(next[(limit-1)%2]==18) break;
+            else continue;
+        }
+        unsigned slot=n%2, part=n==submitted ? 0 : next[slot];
+        if(n>submitted || part>=18) return 1;
+        if(!part) {
+            if(submitted>=3000) return 1;
+            ++submitted;
+            if(submitted-completed>max_inflight) max_inflight=submitted-completed;
+        }
+        if(pending_id && owner_seq==n && pending_id!=105 && service_pool(0)) return 1;
+        if(async_add && add_seq==n && wait_add()) return 1;
+        Frame *job=&jobs[n%3];
+        profile_sequence=n; profile_input=n%count;
+        segment_first=part ? ends[part-1] : 0; segment_end=ends[part]; segment_slot=slot;
+        if(compute_frame(job,n,n%count,mode==1 ? n : LIMIT+slot,0,NULL)) {
+            xil_printf("FAIL,chunk,%d,%d\r\n",n,part);return 1;
+        }
+        next[slot]=part+1;
+        if(!part) {
+            if(!n) first_admitted=job->start;
+            if(mode==2 && !profile_mode && job->start-first_admitted>=60ULL*COUNTS_PER_SECOND) limit=submitted;
+        }
+        if(part==2) {
+            if(n>=2 && completed==n-2 &&
+                retire_frame(&jobs[completed%3],mode==1,rows,&completed,&previous)) return 1;
+        }
+        if(part==17) {
+            if(n!=completed) return 1;
+            if(mask_start(job)) return 1;
+            if(n+1<submitted) {
+                job->overlap_start=job->mask_start;
+                job->mask_after_next_start_us=us(job->mask_start-jobs[(n+1)%3].start);
+            }
+            if(n+2>=limit) {
+                if(retire_frame(job,mode==1,rows,&completed,&previous)) return 1;
+            }
+        }
     }
+    if(completed!=submitted || completed!=limit) return 1;
     const unsigned wall=us(ticks()-start);
+    if(pending_id || covered+drained!=10*completed) return 1;
+    xil_printf("TASKS,%d,%d,%d,%d,%d,%d,%d,%d\r\n",covered,drained,us(pool_ticks),us(neon_ticks),us(hidden_ticks),us(gate_ticks),us(add_wait),us(spin_ticks));
+    profile_active=0;
+    if (chain_measuring) chain_finish(completed);
+    chain_measuring=0;
+    if (profile_overflow) {xil_printf("FAIL,profile_capacity\r\n");return 1;}
+    if (profile_mode) {
+        if (profile_count) Xil_DCacheFlushRange(PROFILE_DDR,profile_count*sizeof(ProfileRow));
+        xil_printf("PROFILE,%d,%d,%d\r\n",profile_mode,profile_count,COUNTS_PER_SECOND);
+    }
     xil_printf("PIPELINE,%d,%d,%d,%d\r\n",submitted,completed,max_inflight,submitted-completed);
     if (mode==1) {
         xil_printf("BATCH,%d,%d\r\n",completed,wall);
     } else {
-        const Frame *last=&jobs[(completed-1)%2];
+        const Frame *last=&jobs[(completed-1)%3];
         Xil_DCacheFlushRange(STRESS,completed*sizeof(*rows));
         Xil_DCacheInvalidateRange((INTPTR)last->mask,MASK_BYTES);
         xil_printf("STRESS,%d,%d\r\n",completed,wall);
@@ -587,8 +963,26 @@ static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
 
 int main(void) {
     const unsigned mode=config[1], count=config[2];
+    if (config[17]>255) {xil_printf("FAIL,dw_prefetch_config\r\n");return 1;}
+    xil_printf("LINE10_PREFETCH,%d\r\n",(config[17]>>7)&1);
+    xil_printf("DW_PREFETCH,%d\r\n",config[17]);
+    const unsigned dw_linear_ops[4]={29,40,51,61};
+    for (unsigned i=0;i<4;++i)
+        if (config[17]&(8U<<i)) xil_printf("DW_PREFETCH_LAYER,%d\r\n",dw_linear_ops[i]);
+    if (config[16]>63) {xil_printf("FAIL,extra_fusion_config\r\n");return 1;}
+    chain_enabled=mode!=0 && config[14]==0;
+    chain_init();
     if (config[0]!=MAGIC || mode>2 || count<1 || count>LIMIT || config[5]>2 || config[8]>1 || config[11]>1) {
         xil_printf("FAIL,mailbox\r\n");return 1;
+    }
+    if (config[15]>31 || ((config[15]&4U) && !(config[15]&2U))) {xil_printf("FAIL,prefetch_config\r\n");return 1;}
+    xil_printf("PREFETCH,%d\r\n",config[15]);
+    profile_mode=config[14];
+    if (profile_mode>2 || (profile_mode && (mode!=2 || count!=100))) {
+        xil_printf("FAIL,profile_config\r\n");return 1;
+    }
+    if (profile_mode==2 && Xil_In32(XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR+0xd0)!=0x44575244U) {
+        xil_printf("FAIL,profile_counters\r\n");return 1;
     }
     const ProgramHeader *header=(const ProgramHeader *)PROGRAM;
     if (header->magic!=PROGRAM_MAGIC || header->version!=1 || header->op_count!=MAX_OPS ||
@@ -636,6 +1030,7 @@ int main(void) {
     }
     if (resize_count!=1) { xil_printf("FAIL,resize_count\r\n");return 1; }
     Xil_DCacheFlushRange((INTPTR)resize_lut,sizeof(resize_lut));
+    configure_gate_fusions();
     line_fused=config[8] &&
         ops[11].data-ops[10].data==8*LINE_DW_WEIGHT_WORDS &&
         ops[11].quant-ops[10].quant==8*LINE_DW_QUANT_WORDS &&
@@ -685,18 +1080,13 @@ int main(void) {
     xil_printf("STEM_MODE,%d\r\n",stem_fused);
     prepare_stem_weights();
     inference_publish_arena();
+    if (mode) Xil_DCacheFlushRange(MASKS+LIMIT*MASK_BYTES,2*MASK_BYTES);
     Xil_DCacheFlushRange((INTPTR)padded_output, sizeof(padded_output));
-    XAxiDma_Config *hw=XAxiDma_LookupConfig(XPAR_AXIDMA_0_DEVICE_ID);
-    if (!hw || XAxiDma_CfgInitialize(&dma,hw) || XAxiDma_HasSg(&dma)) {
-        xil_printf("FAIL,dma_init\r\n");return 1;
-    }
-    XAxiDma_IntrDisable(&dma,XAXIDMA_IRQ_ALL_MASK,XAXIDMA_DMA_TO_DEVICE);
-    XAxiDma_IntrDisable(&dma,XAXIDMA_IRQ_ALL_MASK,XAXIDMA_DEVICE_TO_DMA);
     XTime t=ticks();
-    if (dma_copy((const uint8_t *)INPUTS,staging,IMG_BYTES)
-        || memcmp((const uint8_t *)INPUTS,staging,IMG_BYTES)) {
-        xil_printf("FAIL,DDR_DMA_loopback\r\n");return 1;
+    if (startup_ddr_check((const uint8_t *)INPUTS,IMG_BYTES)) {
+        xil_printf("FAIL,DDR_PS_copy\r\n");return 1;
     }
+    xil_printf("DDR_CHECK,PS_COPY,%d\r\n",IMG_BYTES);
     xil_printf("BOOT,%d,%d,%d\r\n",mode,count,us(ticks()-t));
     if (mode) for (unsigned i=0;i<100;++i) {
         if (frame(i%count,LIMIT,0,NULL)) return 1;
@@ -719,6 +1109,7 @@ int main(void) {
             xil_printf("DW_READ,%d,%d,%d\r\n",dw_profile[i].op,dw_profile[i].elapsed,dw_profile[i].beats);
 #endif
     } else if (measured_run(mode,count,config[5])) {
+        xil_printf("FAIL,interleave\r\n");
         return 1;
     }
     for (unsigned i=0;i<(line_fused ? 1U : 2U);++i)

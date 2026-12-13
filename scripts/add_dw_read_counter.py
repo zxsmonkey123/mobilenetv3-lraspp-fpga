@@ -22,15 +22,18 @@ if "ADDR_BITS         = 8" not in control_source:
 if "dw_read_beats" in top_source or "dw_read_beats" in control_source:
     raise ValueError("AXI read counter already installed")
 top_source = replace_once(top_source, "fastconv_control_s_axi #(", """
-reg dw_read_fire;
+reg dw_read_fire, prefetch_read_fire;
 reg [23:0] dw_read_beats;
 always @(posedge ap_clk) begin
     if (ap_rst_n_inv) begin
         dw_read_fire <= 0;
+        prefetch_read_fire <= 0;
         dw_read_beats <= 0;
     end else begin
         dw_read_fire <= m_axi_gmem_RVALID && m_axi_gmem_RREADY;
-        if (dw_read_fire) dw_read_beats <= dw_read_beats + 1'b1;
+        prefetch_read_fire <= m_axi_gmem_prefetch_RVALID && m_axi_gmem_prefetch_RREADY;
+        if (dw_read_fire || prefetch_read_fire)
+            dw_read_beats <= dw_read_beats + {22'b0,(dw_read_fire && prefetch_read_fire),(dw_read_fire ^ prefetch_read_fire)};
     end
 end
 

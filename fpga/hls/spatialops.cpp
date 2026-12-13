@@ -1,17 +1,94 @@
 #include <ap_int.h>
+#include <hls_stream.h>
 #include <stdint.h>
 typedef ap_uint<64> word;
-
-static unsigned char add_code(ap_int<9> a,ap_int<9> b,ap_int<30> ma,ap_int<30> mb,unsigned zo) {
+static unsigned char add_code(ap_int<39> pa,ap_int<39> pb,unsigned zo) {
 #pragma HLS INLINE
-    const ap_int<39> pa=a*ma,pb=b*mb;
-#pragma HLS RESOURCE variable=pa core=Mul_LUT
-#pragma HLS RESOURCE variable=pb core=Mul_LUT
     const ap_int<40> total=(ap_int<40>)pa+pb;
     const ap_uint<29> rem=total.range(28,0);
     const int floor=(int)(total>>29);
     const int code=floor+(int)zo+(rem>268435456U || (rem==268435456U && (floor&1)));
     return code<0 ? 0 : code>255 ? 255 : code;
+}
+
+static void add_read(const word *a,const word *b,unsigned count,hls::stream<word>& left,hls::stream<word>& right) {
+#pragma HLS INLINE off
+    for (unsigned begin=0;begin<count;begin+=256) {
+        const unsigned n=count-begin<256 ? count-begin : 256;
+        add_read_a:
+        for (unsigned i=0;i<n;++i) {
+#pragma HLS PIPELINE II=1
+            left.write(a[begin+i]);
+        }
+        add_read_b:
+        for (unsigned i=0;i<n;++i) {
+#pragma HLS PIPELINE II=1
+            right.write(b[begin+i]);
+        }
+    }
+}
+
+static void add_compute(hls::stream<word>& left,hls::stream<word>& right,hls::stream<word>& results,
+                        unsigned count,unsigned za,unsigned zb,unsigned zo,unsigned ma,unsigned mb) {
+#pragma HLS INLINE off
+    ap_int<39> product_a[256],product_b[256];
+#pragma HLS RESOURCE variable=product_a core=RAM_2P_BRAM
+#pragma HLS RESOURCE variable=product_b core=RAM_2P_BRAM
+    const ap_int<30> mult_a=ma,mult_b=mb;
+    // Eight shift-add steps preserve both runtime signed multipliers.
+    ap_int<39> pa=0,pb=0;
+    for (int k=7;k>=0;--k) {
+#pragma HLS PIPELINE II=1
+        pa=(pa<<1)-((za>>k)&1U ? mult_a : ap_int<30>(0));
+        pb=(pb<<1)-((zb>>k)&1U ? mult_b : ap_int<30>(0));
+    }
+    add_build_tables:
+    for (unsigned code=0;code<256;++code) {
+#pragma HLS PIPELINE II=1
+        product_a[code]=pa;
+        product_b[code]=pb;
+        pa+=mult_a;
+        pb+=mult_b;
+    }
+    enum { LANES=2, PARTS=4, BITS=16 };
+    word av=0,bv=0,result=0;
+    add_parts:
+    for (unsigned j=0;j<count*PARTS;++j) {
+#pragma HLS PIPELINE II=1
+        const unsigned part=j%PARTS;
+        if (part==0) { av=left.read(); bv=right.read(); }
+        const word a_part=av>>(part*BITS), b_part=bv>>(part*BITS);
+        ap_uint<BITS> slice=0;
+        for (unsigned lane=0;lane<LANES;++lane) {
+#pragma HLS UNROLL
+            const ap_uint<8> ca=a_part.range(lane*8+7,lane*8);
+            const ap_uint<8> cb=b_part.range(lane*8+7,lane*8);
+            slice.range(lane*8+7,lane*8)=add_code(product_a[ca],product_b[cb],zo);
+        }
+        result=(result>>BITS)|(word(slice)<<(64-BITS));
+        if (part==PARTS-1) results.write(result);
+    }
+}
+
+static void add_write(word *out,unsigned count,hls::stream<word>& results) {
+#pragma HLS INLINE off
+    for (unsigned i=0;i<count;++i) {
+#pragma HLS PIPELINE II=1
+        out[i]=results.read();
+    }
+}
+
+static void add_run(const word *a,const word *b,word *out,unsigned count,
+                    unsigned za,unsigned zb,unsigned zo,unsigned ma,unsigned mb) {
+#pragma HLS INLINE off
+#pragma HLS DATAFLOW
+    hls::stream<word> left("left"),right("right"),results("results");
+#pragma HLS STREAM variable=left depth=256
+#pragma HLS STREAM variable=right depth=16
+#pragma HLS STREAM variable=results depth=16
+    add_read(a,b,count,left,right);
+    add_compute(left,right,results,count,za,zb,zo,ma,mb);
+    add_write(out,count,results);
 }
 
 void spatialops(const word *a,const word *b,word *out,unsigned resize,
@@ -31,30 +108,7 @@ void spatialops(const word *a,const word *b,word *out,unsigned resize,
 #pragma HLS INTERFACE s_axilite port=mb bundle=control
 #pragma HLS INTERFACE s_axilite port=return bundle=control
     if (!resize) {
-        word left[256],right[256];
-        for (unsigned begin=0;begin<count;begin+=256) {
-            const unsigned n=count-begin<256 ? count-begin : 256;
-            for (unsigned i=0;i<n;++i) {
-#pragma HLS PIPELINE II=1
-                left[i]=a[begin+i];
-            }
-            for (unsigned i=0;i<n;++i) {
-#pragma HLS PIPELINE II=1
-                right[i]=b[begin+i];
-            }
-            for (unsigned i=0;i<n;++i) {
-#pragma HLS PIPELINE II=1
-                word result=0;
-                word av=left[i],bv=right[i];
-                for (unsigned lane=0;lane<8;++lane) {
-#pragma HLS UNROLL
-                    const ap_int<9> ca=(int)(ap_uint<8>)av.range(lane*8+7,lane*8)-(int)za;
-                    const ap_int<9> cb=(int)(ap_uint<8>)bv.range(lane*8+7,lane*8)-(int)zb;
-                    result.range(lane*8+7,lane*8)=add_code(ca,cb,ma,mb,zo);
-                }
-                out[begin+i]=result;
-            }
-        }
+        add_run(a,b,out,count,za,zb,zo,ma,mb);
         return;
     }
     // Frozen LR-ASPP resize: 20x36x128 -> 40x72x128.

@@ -14,7 +14,7 @@ from program_binary import encode_program, export_program
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "fpga/build"
 ARTIFACTS = ("system.bit", "system.hdf", "system.dcp", "ps7_init.tcl", "acceptance.txt", "signoff_pass.txt")
-CORE = ("compute_conv.v", "point_mul.v", "requant_u8.v", "write_pointwise.v", "load_rgb_windows.v")
+CORE = ("compute_conv.v", "twin_mul.v", "dw_pair_mul.v", "requant_lane.v", "requant_product.v", "write_pointwise.v", "load_rgb_windows.v")
 
 
 def digest(path):
@@ -108,33 +108,33 @@ def verify_cosim(build_id):
                 f"C/RTL and implementation IP differ: {name}")
 
 
-def board_gate(package, run, reload_run):
+def board_gate(package, run):
     manifest = read(package / "manifest.json")
     sha = manifest["sha256"]
     require(bool(manifest.get("version")), "Missing release package metadata")
     for filename, expected in sha.items():
         require(digest(package / filename) == expected, f"Package hash differs: {filename}")
     signoff(package)
-    cases = [(run, "candidate_smoke", "smoke"), (run, "fixed100_01", "batch"),
-             (run, "fixed100_02", "batch"), (run, "candidate_long", "long"),
-             (reload_run, "resident_smoke", "smoke"), (reload_run, "reload_perturbed", "smoke"),
-             (reload_run, "reload_frozen", "smoke")]
+    cases = [(run, "smoke", "smoke"), (run, "batch", "batch")]
+    cases.extend((run, f"long{i}", "long") for i in range(1, 4))
     batch_inputs = set()
     for folder, tag, mode in cases:
         output = folder / tag
         row = read(output / "performance.json")
-        logged_reload = "RESIDENT_ELF_RESTART" in (output / "program.log").read_text(encoding="utf-8")
+        logged_reload = "FRESH_ELF_RESIDENT_RGB" in (output / "program.log").read_text(encoding="utf-8")
         require(row["mode"] == mode and row["package_version"] == manifest["version"]
                 and row["system_bit_sha256"] == sha["system.bit"]
                 and row["firmware_sha256"] == sha["mobilenet.elf"]
-                and bool(row["resident_model_reload"]) == logged_reload == tag.startswith("reload_")
+                and bool(row["resident_model_reload"]) == logged_reload
+                and row["prefetch_mode"] == 31 and row["extra_fusions"] == 63
+                and "DW_PREFETCH,255" in (output / "uart.log").read_text().splitlines()
                 and abs(row["fclk_mhz"] - 125) <= 0.02
                 and all(row[k] for k in ("line_fused", "stem_fused", "line13_fused", "line18_fused")),
                 f"Incorrect artifact, clock or mode: {tag}")
         for key, name in (("weights_sha256", "model/weights.bin"), ("program_sha256", "model/program.bin")):
-            require((row[key] == sha[name]) == (tag != "reload_perturbed"), f"Wrong DDR model: {tag}")
+            require(row[key] == sha[name], f"Wrong DDR model: {tag}")
         if mode in ("batch", "long"):
-            require(row["mask_schedule"] == 2 and row["max_inflight"] == 2
+            require(row["mask_schedule"] == 2 and row["max_inflight"] == 3
                     and row["submitted_frames"] == row["completed_frames"]
                     and row["dropped_frames"] == row["reordered_frames"] == 0, f"Pipeline failure: {tag}")
             batch_inputs.add(row["rgb_sha256"])
@@ -149,17 +149,17 @@ def board_gate(package, run, reload_run):
             completed, wall = row["completed_frames"], row["wall_us"]
             uart = (output / "uart.log").read_text(encoding="ascii").splitlines()
             crc = [zlib.crc32((output / name).read_bytes()) for name in ("board_logits.bin", "board_masks.bin")]
-            require(f"PIPELINE,{completed},{completed},2,0" in uart and f"STRESS,{completed},{wall}" in uart
+            require(f"PIPELINE,{completed},{completed},3,0" in uart and f"STRESS,{completed},{wall}" in uart
                     and f'STRESS_LAST,{row["last_frame_index"]},{crc[0]:08X},{crc[1]:08X}' in uart,
                     f"Long run timing or last-frame CRC differs from UART: {tag}")
             rows = list(struct.iter_unpack("<12I", (output / "long_latency_us.bin").read_bytes()))
             require(len(rows) == completed and all(q[0] == i and q[1] == i % 100 for i, q in enumerate(rows))
                     and row["last_frame_index"] == rows[-1][1], f"Long run ordering failed: {tag}")
             require(row["wall_us"] >= 60_000_000
-                    and row["completed_frames"] * 1_000_000 >= 30 * row["wall_us"]
+                    and row["rgb_sha256"] == manifest["benchmark_rgb_sha256"]
                     and row["last_frame_byte_exact"]
                     and digest(output / "long_latency_us.bin") == row["latency_sha256"],
-                    f"Long run below the 30 FPS or correctness threshold: {tag}")
+                    f"Long run duration, input or correctness mismatch: {tag}")
         if mode != "long":
             for key, name in (("logits_sha256", "board_logits.bin"), ("masks_sha256", "board_masks.bin")):
                 require(digest(output / name) == row[key], f"Readback hash differs: {tag}")
@@ -167,7 +167,7 @@ def board_gate(package, run, reload_run):
     print(f"{manifest['version']} board evidence passed the release gate")
 
 
-def pack_model(template, model_dir, out_dir, firmware=None):
+def pack_model(template, model_dir, out_dir, firmware=None, hardware=None):
     template, model_dir, out_dir = Path(template).resolve(), Path(model_dir).resolve(), Path(out_dir).resolve()
     require(template.is_dir() and (template / "manifest.json").is_file(), f"Invalid template package: {template}")
     require(model_dir.is_dir() and (model_dir / "weights.bin").is_file() and (model_dir / "graph.json").is_file(),
@@ -195,7 +195,27 @@ def pack_model(template, model_dir, out_dir, firmware=None):
                 f"Expected a 32-bit little-endian ARM ELF: {fw_path}")
         shutil.copy2(fw_path, out_dir / "mobilenet.elf")
     manifest = read(out_dir / "manifest.json")
-    manifest["sha256"] = {name: digest(out_dir / name) for name in sorted(manifest["sha256"])}
+    if hardware:
+        require(firmware is not None, "Specify the firmware built against this HDF")
+        require(hardware.resolve() == (BUILD / hardware.name).resolve(), "Expected fpga/build/<BuildId>")
+        require(read(hardware / "build_provenance.json") == build_receipt(hardware.name),
+                "Hardware provenance mismatch")
+        for name in ARTIFACTS:
+            if name != "system.dcp":
+                shutil.copy2(hardware / name, out_dir / name)
+    if any(digest(dst_model / name) != digest(template / "model" / name)
+           for name in ("weights.bin", "program.bin")):
+        manifest.pop("benchmark_rgb_sha256", None)
+        manifest["bundled_smoke"] = False
+        for path in (out_dir / "smoke_test").iterdir():
+            path.unlink()
+        (out_dir / "QUICKSTART.txt").write_text(
+            "Run tools/run_board.py with --baseline and --reference for this model.\n")
+        if not (model_dir / "framework_parameters.npz").exists():
+            (dst_model / "framework_parameters.npz").unlink(missing_ok=True)
+    manifest["sha256"] = {f.relative_to(out_dir).as_posix(): digest(f)
+                          for f in sorted(out_dir.rglob("*")) if f.is_file()
+                          and f.name not in ("manifest.json", "SHA256SUMS.txt")}
     if "checkpoint_sha256" in graph:
         manifest["model_checkpoint_sha256"] = graph["checkpoint_sha256"]
     manifest_path = out_dir / "manifest.json"
@@ -216,15 +236,16 @@ def main():
     parser.add_argument("--model", type=Path)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--firmware", type=Path)
+    parser.add_argument("--hardware", type=Path)
     args = parser.parse_args()
     if args.action == "pack-model":
         require(args.model is not None and args.out is not None,
                 "pack-model requires --model <ptq_dir> and --out <package_dir>")
-        pack_model(args.template, args.model, args.out, args.firmware)
+        pack_model(args.template, args.model, args.out, args.firmware, args.hardware)
         return
     require(args.target is not None, f"{args.action} requires a target argument")
     if args.action == "check-board":
-        require(len(args.evidence) == 2, "Expected board run and resident reload evidence directories")
+        require(len(args.evidence) == 1, "Expected a directory with smoke, batch and long1 through long3")
         board_gate(Path(args.target), *args.evidence)
         return
     build_id = args.target

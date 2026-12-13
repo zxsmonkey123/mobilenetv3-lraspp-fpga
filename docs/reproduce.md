@@ -1,24 +1,30 @@
-# 复现板测
+# 板端复现
 
-从 [v2.0 Release](https://github.com/zxsmonkey123/mobilenetv3-lraspp-fpga/releases/tag/v2.0) 下载主交付包 `mobilenetv3-ax7021b-v2.0.zip` 解压到 `release/mobilenetv3-ax7021b`（如需同板回退对照，另下载同一 Release 中的 `mobilenetv3-ax7021b-baseline.zip` 解压到 `release/mobilenetv3-ax7021b-baseline`）。切换固件或 bitstream 时先运行完整上板流程，再使用驻留换模。用 `--verify-package` 检查清单中的 SHA-256，完全离线。验证、单图、批测和长测从仓库根目录执行。
+先按 [README](../README.md) 运行合成首图。确认 JTAG 和 115200 波特串口可用，关闭占用串口的终端。一次只运行一个板测进程。默认 XSCT 位于 `D:/Xilinx/SDK/2018.3/bin/xsct.bat`。
 
-合成单图使用 [首页上板命令](../README.md#快速上板)。运行器校对板端 logits、掩膜和逐层 trace。合成图检查数据路径和数值一致性。
+## 生成固定百图
 
-使用 BDD100K 输入和对应的定点参考时，将 `--baseline` 和 `--reference` 分别指向按模型文档生成的目录。两者须使用相同的帧顺序，且 `--package` 中的模型权重哈希须与 `--reference` 匹配（自训新权重请先按 [构建文档](build.md#ddr-模型程序与权重替换) 运行 `tools/package_release.py pack-model` 装配配套交付包）。
+在 Windows x64、Python 3.10 上安装 requirements.txt、PyTorch 和匹配的 torchvision。主机 C 参考默认使用 Vivado 2018.3 自带的 64 位 GCC，亦可用环境变量 `MOBILENET_HOST_GCC` 指定 gcc.exe。按 README 准备 BDD100K 和运行 baseline.py。固定输入的 samples.json 记录了随机种子、样本顺序与像素摘要。
+
+若只复测已冻结的模型，在仓库根目录使用以下命令生成参考，可以跳过重新量化。不同软件版本可能影响量化舍入，请确认权重、程序和输入的哈希与 [发布清单](../evidence/manifest.json) 一致。
 
 ~~~powershell
-$python = 'python'
-$port = 'COM5'
-$package = 'release/mobilenetv3-ax7021b'
-$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
-foreach ($mode in 'smoke','batch','long') {
-    & $python tools/run_board.py --package $package --port $port --mode $mode --baseline 'C:/path/to/baseline' --reference 'C:/path/to/reference' --out "runs/$($mode)_$stamp"
-    if ($LASTEXITCODE) { throw "Board test failed: $mode" }
-}
+python -m pip install -r requirements.txt numpy==1.26.4
+python -m pip install torch==2.6.0 torchvision==0.21.0 --index-url https://download.pytorch.org/whl/cpu
+python tools/baseline.py --bundle models --dataset dataset --device cpu `
+  --checkpoint training/checkpoints/stage2_semisup_66k/best_recommended.pt --out runs/fp32
+python tools/evaluate_int8.py --bundle models --dataset dataset `
+  --package release/mobilenetv3-ax7021b/model --baseline runs/fp32 --device cpu --out runs/ref
 ~~~
 
-异步掩膜和四组融合默认启用。用 `--no-stem-fused`、`--no-line-fused`、`--no-line13-fused` 和 `--no-line18-fused` 分别关闭 op 2→3、10→11、13→14 和 18→19。添加 `--serial` 可执行串行对照。长测先预热 100 张并运行约 60 秒，末帧进行 CRC 和逐字节对照。固定 100 张批测逐张对照。板上运行期间保持 JTAG 和 UART 独占，关闭占用串口的终端。
+## 验收
 
-按 [BDD100K 数据准备步骤](../README.md#获取与整理-bdd100k-数据集) 准备数据，再按 [模型文档](../models/README.md) 生成同规格参考。重建候选的同板 A/B 验收使用 `scripts/test_stem_ab.ps1`，参数见 [构建文档](build.md)。单图合成验证可直接使用签核包中的输入和参考。
+按 README 第 4 节顺序执行。每次指定全新的输出目录。首图比对 113 个节点，批测比对全部 logits 和掩膜，长测检查帧次序、总数、末帧 CRC 和回读字节。以 UART 的 PREFETCH,31、EXTRA_FUSION,63 和 DW_PREFETCH,255 核对配置。固定百图另校验诊断链的输出、帧号和时间戳。
 
-`evidence/` 保存历次硬件基线、融合对照与最新首层流水化的签核与验收证据，最新证据索引见 [验收证据索引](../evidence/v1.8/README.md)。回退时用 `--package release/mobilenetv3-ax7021b-baseline` 完整加载基线签核包。板测口径见 [验收数据](benchmarks.md)。`runs/` 保存新运行结果。`release/` 在 Git 忽略范围内。
+首次必须完整下装。若同一板卡自批测后未重置、bitstream 和输入完全相同，长测可加 `--reload-model` 复用 DDR 内的 RGB。它会重新下载程序、权重和 ELF。换包、换输入或断电后应完整下装。
+
+将五次输出按 smoke、batch、long1、long2、long3 命名并放在同一目录后，可对完整本地记录执行以下检查。仓库 evidence 仅保留便于复查的结果及逐帧记录。
+
+~~~powershell
+python tools/package_release.py check-board release/mobilenetv3-ax7021b runs
+~~~

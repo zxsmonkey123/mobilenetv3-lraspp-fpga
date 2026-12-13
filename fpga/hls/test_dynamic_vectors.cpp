@@ -12,6 +12,8 @@
 #include <iterator>
 #include <string>
 #include <vector>
+static std::vector<word64> prefetch(25920);
+static hls::stream<word64> gate_projection;
 
 static std::vector<uint8_t> load(const std::string &file) {
     std::ifstream input(file.c_str(), std::ios::binary);
@@ -72,7 +74,7 @@ static bool check_stem(const char *rgb_path, const std::vector<uint8_t> &weight,
         fastconv(input.data(),coeff.data(),quant.data(),output.data(),
                  IMG_H,IMG_W,1,stem.h,stem.w,2,stem.kernel,stem.stride,stem.padding,
                  0xe00U | stem.dilation,stem.depthwise,ops[0].zero,stem.zero,stem.clip,selector ? table_word : 0,
-                 overlap.data(),image.data());
+                 overlap.data(),image.data(),prefetch.data(),gate_projection);
         output.resize(tensor_bytes(&stem)/8);
         image.resize(tensor_bytes(&ops[0])/8);
         if (!equal(image,&trace[offset[0]],0) ||
@@ -94,7 +96,7 @@ static bool check_stem(const char *rgb_path, const std::vector<uint8_t> &weight,
                  0x28a00U | (mirror ? 0x10000U : 0) | stem.dilation,
                  stem.depthwise,ops[0].zero,stem.zero,
                  stem.clip | (ops[3].clip<<8) | (ops[3].zero<<16) | (ops[2].zero<<24),
-                 table_word,overlap.data(),image.data());
+                 table_word,overlap.data(),image.data(),prefetch.data(),gate_projection);
         const std::vector<word64> observed(overlap.begin(),overlap.begin()+mirror_base);
         const std::vector<word64> mirrored(overlap.begin()+mirror_base,overlap.begin()+mirror_base+mirror_words);
         if (!equal(observed,&trace[offset[3]],3)) return false;
@@ -142,7 +144,7 @@ int main() {
             (out.depthwise && out.kernel==5 && out.stride==1 && out.dilation==2 ? 0x100U : 0);
         fastconv(input.data(), coeff.data(), params.data(), output.data(),
                  in.h,in.w,iw,out.h,out.w,ow,out.kernel,out.stride,out.padding,flags,
-                 out.depthwise,in.zero,out.zero,out.clip,0,output.data(),output.data());
+                 out.depthwise,in.zero,out.zero,out.clip,0,output.data(),output.data(),prefetch.data(),gate_projection);
         if (!equal(output,&trace[offset[i]],i)) return 1;
 #ifdef MOBILENET_FUSE_LUT
         if (i+1<OP_COUNT && ops[i+1].kind==LUT && ops[i+1].a==(int)i) {
@@ -156,7 +158,7 @@ int main() {
 #endif
             fastconv(input.data(),coeff.data(),params.data(),output.data(),
                      in.h,in.w,iw,out.h,out.w,ow,out.kernel,out.stride,out.padding,flags,
-                     out.depthwise,in.zero,out.zero,out.clip,selector,output.data(),output.data());
+                     out.depthwise,in.zero,out.zero,out.clip,selector,output.data(),output.data(),prefetch.data(),gate_projection);
             if (!equal(output,&trace[offset[i+1]],i+1)) return 1;
             ++fused_count;
         }
