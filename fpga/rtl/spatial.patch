@@ -1,0 +1,573 @@
+--- fifo_w29_d3_A.v
++++ fifo_w29_d3_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w29_d3_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd29;
+-parameter ADDR_WIDTH = 32'd2;
+-parameter DEPTH = 3'd3;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w29_d3_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 3'd1;
+-            if (mOutPtr == 3'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 3'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 3'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w29_d3_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w29_d3_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- fifo_w32_d2_A.v
++++ fifo_w32_d2_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w32_d2_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd32;
+-parameter ADDR_WIDTH = 32'd1;
+-parameter DEPTH = 2'd2;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w32_d2_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 2'd1;
+-            if (mOutPtr == 2'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 2'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 2'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w32_d2_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w32_d2_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- spatialops.v
++++ spatialops.v
+@@ -317,12 +317,12 @@
+ wire    ap_block_state38_pp3_stage0_iter2;
+ reg    ap_block_pp3_stage0_11001;
+ reg   [10:0] i6_reg_655;
+-reg   [31:0] mb_read_reg_3245;
+-reg   [31:0] ma_read_reg_3250;
+-reg   [31:0] zo_read_reg_3255;
+-reg   [31:0] zb_read_reg_3260;
+-reg   [31:0] za_read_reg_3265;
+-reg   [31:0] count_read_reg_3270;
++wire [31:0] mb_read_reg_3245 = mb; // Control inputs stable until ap_done.
++wire [31:0] ma_read_reg_3250 = ma; // Control inputs stable until ap_done.
++wire [31:0] zo_read_reg_3255 = zo; // Control inputs stable until ap_done.
++wire [31:0] zb_read_reg_3260 = zb; // Control inputs stable until ap_done.
++wire [31:0] za_read_reg_3265 = za; // Control inputs stable until ap_done.
++wire [31:0] count_read_reg_3270 = count; // Control inputs stable until ap_done.
+ wire   [28:0] out_V5_fu_687_p4;
+ reg   [28:0] out_V5_reg_3275;
+ wire   [29:0] tmp_20_cast_fu_698_p1;
+@@ -1674,17 +1674,17 @@
+     if (((ap_start == 1'b1) & (1'b1 == ap_CS_fsm_state1))) begin
+         a_V1_reg_3296 <= {{a_V[31:3]}};
+         b_V3_reg_3285 <= {{b_V[31:3]}};
+-        count_read_reg_3270 <= count;
++
+         gmem_addr_reg_3290[28 : 0] <= tmp_7_fu_713_p1[28 : 0];
+-        ma_read_reg_3250 <= ma;
+-        mb_read_reg_3245 <= mb;
++
++
+         out_V5_reg_3275 <= {{out_V[31:3]}};
+         tmp_20_cast_reg_3280[28 : 0] <= tmp_20_cast_fu_698_p1[28 : 0];
+         tmp_46_cast_reg_3301[28 : 0] <= tmp_46_cast_fu_734_p1[28 : 0];
+         tmp_reg_3307 <= tmp_fu_738_p2;
+-        za_read_reg_3265 <= za;
+-        zb_read_reg_3260 <= zb;
+-        zo_read_reg_3255 <= zo;
++
++
++
+     end
+ end
+
+--- spatialops_control_s_axi.v
++++ spatialops_control_s_axi.v
+@@ -155,6 +155,11 @@
+     reg                           int_gie = 1'b0;
+     reg  [1:0]                    int_ier = 2'b0;
+     reg  [1:0]                    int_isr = 2'b0;
++    // Full-width readback. One resettable validity flag per byte.
++    (* ram_style = "distributed" *) reg [31:0] shadow [0:15];
++    reg [15:0] valid0=0,valid1=0,valid2=0,valid3=0;
++    wire [31:0] byte_mask={{8{valid3[raddr[6:3]]}},{8{valid2[raddr[6:3]]}},
++                           {8{valid1[raddr[6:3]]}},{8{valid0[raddr[6:3]]}}};
+     reg  [31:0]                   int_a_V = 'b0;
+     reg  [31:0]                   int_b_V = 'b0;
+     reg  [31:0]                   int_out_V = 'b0;
+@@ -272,36 +277,8 @@
+                 ADDR_ISR: begin
+                     rdata <= int_isr;
+                 end
+-                ADDR_A_V_DATA_0: begin
+-                    rdata <= int_a_V[31:0];
+-                end
+-                ADDR_B_V_DATA_0: begin
+-                    rdata <= int_b_V[31:0];
+-                end
+-                ADDR_OUT_V_DATA_0: begin
+-                    rdata <= int_out_V[31:0];
+-                end
+-                ADDR_RESIZE_DATA_0: begin
+-                    rdata <= int_resize[31:0];
+-                end
+-                ADDR_COUNT_DATA_0: begin
+-                    rdata <= int_count[31:0];
+-                end
+-                ADDR_ZA_DATA_0: begin
+-                    rdata <= int_za[31:0];
+-                end
+-                ADDR_ZB_DATA_0: begin
+-                    rdata <= int_zb[31:0];
+-                end
+-                ADDR_ZO_DATA_0: begin
+-                    rdata <= int_zo[31:0];
+-                end
+-                ADDR_MA_DATA_0: begin
+-                    rdata <= int_ma[31:0];
+-                end
+-                ADDR_MB_DATA_0: begin
+-                    rdata <= int_mb[31:0];
+-                end
++                default: if (raddr[2:0]==0 && raddr>=ADDR_A_V_DATA_0 && raddr<=ADDR_MB_DATA_0)
++                    rdata <= shadow[raddr[6:3]] & byte_mask;
+             endcase
+         end
+     end
+@@ -314,11 +291,11 @@
+ assign a_V       = int_a_V;
+ assign b_V       = int_b_V;
+ assign out_V     = int_out_V;
+-assign resize    = int_resize;
+-assign count     = int_count;
+-assign za        = int_za;
+-assign zb        = int_zb;
+-assign zo        = int_zo;
++assign resize = int_resize[0:0];
++assign count = int_count[17:0];
++assign za = int_za[7:0];
++assign zb = int_zb[7:0];
++assign zo = int_zo[7:0];
+ assign ma        = int_ma;
+ assign mb        = int_mb;
+ // int_ap_start
+@@ -417,107 +394,122 @@
+     end
+ end
+
+-// int_a_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_a_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_A_V_DATA_0)
+-            int_a_V[31:0] <= (WDATA[31:0] & wmask) | (int_a_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_b_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_b_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_B_V_DATA_0)
+-            int_b_V[31:0] <= (WDATA[31:0] & wmask) | (int_b_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_out_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_out_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_OUT_V_DATA_0)
+-            int_out_V[31:0] <= (WDATA[31:0] & wmask) | (int_out_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_resize[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_resize[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_RESIZE_DATA_0)
+-            int_resize[31:0] <= (WDATA[31:0] & wmask) | (int_resize[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_count[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_count[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_COUNT_DATA_0)
+-            int_count[31:0] <= (WDATA[31:0] & wmask) | (int_count[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_za[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_za[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZA_DATA_0)
+-            int_za[31:0] <= (WDATA[31:0] & wmask) | (int_za[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_zb[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_zb[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZB_DATA_0)
+-            int_zb[31:0] <= (WDATA[31:0] & wmask) | (int_zb[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_zo[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_zo[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZO_DATA_0)
+-            int_zo[31:0] <= (WDATA[31:0] & wmask) | (int_zo[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_ma[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_ma[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_MA_DATA_0)
+-            int_ma[31:0] <= (WDATA[31:0] & wmask) | (int_ma[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_mb[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_mb[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_MB_DATA_0)
+-            int_mb[31:0] <= (WDATA[31:0] & wmask) | (int_mb[31:0] & ~wmask);
+-    end
+-end
+-
+-
+-//------------------------Memory logic-------------------
+-
++always @(posedge ACLK) begin
++    if (ARESET) valid0 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[0] && waddr[2:0]==0) begin
++        valid0[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][7:0] <= WDATA[7:0];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid1 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[1] && waddr[2:0]==0) begin
++        valid1[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][15:8] <= WDATA[15:8];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid2 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[2] && waddr[2:0]==0) begin
++        valid2[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][23:16] <= WDATA[23:16];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid3 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[3] && waddr[2:0]==0) begin
++        valid3[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_a_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_A_V_DATA_0) begin
++        if (WSTRB[0]) int_a_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_a_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_a_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_a_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_b_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_B_V_DATA_0) begin
++        if (WSTRB[0]) int_b_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_b_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_b_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_b_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_out_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_OUT_V_DATA_0) begin
++        if (WSTRB[0]) int_out_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_out_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_out_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_out_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_resize <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_RESIZE_DATA_0) begin
++        if (WSTRB[0]) int_resize[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_resize[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_resize[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_resize[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_count <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_COUNT_DATA_0) begin
++        if (WSTRB[0]) int_count[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_count[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_count[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_count[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_za <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZA_DATA_0) begin
++        if (WSTRB[0]) int_za[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_za[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_za[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_za[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_zb <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZB_DATA_0) begin
++        if (WSTRB[0]) int_zb[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_zb[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_zb[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_zb[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_zo <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZO_DATA_0) begin
++        if (WSTRB[0]) int_zo[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_zo[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_zo[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_zo[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_ma <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_MA_DATA_0) begin
++        if (WSTRB[0]) int_ma[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_ma[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_ma[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_ma[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_mb <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_MB_DATA_0) begin
++        if (WSTRB[0]) int_mb[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_mb[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_mb[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_mb[31:24] <= WDATA[31:24];
++    end
++end
+ endmodule

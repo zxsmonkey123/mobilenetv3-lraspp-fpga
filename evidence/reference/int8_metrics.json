@@ -3,6 +3,7 @@
   "checkpoint_sha256": "5313fe457c23aaf487b8dc4e700aed3e25759ea2a9a1a88f722b8c7fda2fab41",
   "weights_sha256": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
   "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
+  "program_sha256": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c",
   "framework_int8": {
     "mIoU": 76.14839138579858,
     "per_class_iou": {
@@ -84,6 +85,5 @@
     "fixed_trace.bin": "291ac9b24f9ce411cd72a901c98c9c034eceec5ea40779e793441bd5de3a71f2",
     "single_logits.bin": "f862f88e90d68e4c40c1a1fd3adbc6ee977390a686dcabc77e052e6bac2467f6",
     "single_mask.bin": "ede75080a7b875114bfb454b5d34d29b01bb4f2883628bc52cf02a3c771a4cdc"
-  },
-  "program_sha256": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c"
+  }
 }

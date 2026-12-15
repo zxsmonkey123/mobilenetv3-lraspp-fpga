@@ -1,4 +1,4 @@
-set synth_jobs 6
+set synth_jobs 8
 if {[info exists ::env(MOBILENET_VIVADO_JOBS)]} {set synth_jobs $::env(MOBILENET_VIVADO_JOBS)}
 launch_runs synth_1 -jobs $synth_jobs
 wait_on_run synth_1

@@ -5,22 +5,22 @@
   "last_frame_layer_counters": [
     {
       "op": 10,
-      "elapsed_us": 1485,
-      "pl_cycles": 185570,
-      "read_beats": 23553,
+      "elapsed_us": 1099,
+      "pl_cycles": 137430,
+      "read_beats": 26884,
       "write_beats": 25920
     }
   ],
   "mode": "batch",
   "variant": "post_fusedrom",
-  "package_version": "v2.1",
-  "firmware": "v2.1",
+  "package_version": "v2.2",
+  "firmware": "v2.2",
   "fclk_mhz": 124.999999,
   "weights_sha256": "ed995c8202e5326b51858afc8db0b3e00cb47f78bfd8a9952302822ba4a4e843",
   "program_sha256": "ce2be673ed20d668c3a5702313e399d2eea15a77cba29d72e06543c66c7bcd5c",
   "rgb_sha256": "3fda4756d9673fa9a691c03c13bd310e349b4f51abdb20a3fe1fc884810507dd",
-  "system_bit_sha256": "bc8ee31a4359b048cc664a8ce712924647214deaaa8caadabe578a5e0223b26d",
-  "firmware_sha256": "974114a9b8d7756d5c0d5b21fa57bdc8dca26e44a1c857003f87b012ab1031ab",
+  "system_bit_sha256": "13045db08659561ad27eed68c4f49aa7e82052c5425c3c084fffe311a52ca43c",
+  "firmware_sha256": "4ea84270f1a400ed8e29ccc17548127f2ab725c8c19466f6fc15b20a1af51baf",
   "timer_start": "resized RGB ready in board DDR",
   "timer_stop": "mask ready in board DDR",
   "timer_excludes": [
@@ -35,9 +35,9 @@
   "last_frame_stem_counters": [
     {
       "op": 2,
-      "elapsed_us": 2769,
-      "pl_cycles": 346105,
-      "read_beats": 69298,
+      "elapsed_us": 1553,
+      "pl_cycles": 194136,
+      "read_beats": 72964,
       "write_beats": 23040
     }
   ],
@@ -45,9 +45,9 @@
   "line13_counters": [
     {
       "op": 13,
-      "elapsed_us": 1374,
-      "pl_cycles": 171792,
-      "read_beats": 9355,
+      "elapsed_us": 591,
+      "pl_cycles": 73884,
+      "read_beats": 12484,
       "write_beats": 31680
     }
   ],
@@ -55,9 +55,9 @@
   "line18_counters": [
     {
       "op": 18,
-      "elapsed_us": 1010,
-      "pl_cycles": 126295,
-      "read_beats": 9676,
+      "elapsed_us": 642,
+      "pl_cycles": 80209,
+      "read_beats": 12484,
       "write_beats": 8640
     }
   ],
@@ -74,10 +74,10 @@
   "byte_exact_frames": 100,
   "timing_ms": {
     "end_to_end": {
-      "mean_ms": 58.957,
-      "p50_ms": 59.178,
-      "p95_ms": 59.204,
-      "max_ms": 59.208
+      "mean_ms": 42.120239999999995,
+      "p50_ms": 42.228,
+      "p95_ms": 42.237,
+      "max_ms": 42.243
     },
     "dma": {
       "mean_ms": 0.0,
@@ -92,16 +92,16 @@
       "max_ms": 0.0
     },
     "conv_axi_ddr": {
-      "mean_ms": 24.013900000000003,
-      "p50_ms": 24.014,
-      "p95_ms": 24.019,
-      "max_ms": 24.027
+      "mean_ms": 15.99131,
+      "p50_ms": 15.992,
+      "p95_ms": 15.996,
+      "max_ms": 16.006
     },
     "conv_cache": {
-      "mean_ms": 0.02801,
-      "p50_ms": 0.028,
-      "p95_ms": 0.029,
-      "max_ms": 0.029
+      "mean_ms": 0.027059999999999997,
+      "p50_ms": 0.027,
+      "p95_ms": 0.028,
+      "max_ms": 0.03
     },
     "activation_lut": {
       "mean_ms": 0.0,
@@ -122,32 +122,33 @@
       "max_ms": 0.0
     },
     "internal_resize": {
-      "mean_ms": 0.39092,
-      "p50_ms": 0.391,
-      "p95_ms": 0.399,
-      "max_ms": 0.404
+      "mean_ms": 0.07801000000000001,
+      "p50_ms": 0.078,
+      "p95_ms": 0.078,
+      "max_ms": 0.079
     },
     "residual_and_fusion": {
-      "mean_ms": 0.16763999999999998,
-      "p50_ms": 0.168,
-      "p95_ms": 0.168,
-      "max_ms": 0.169
+      "mean_ms": 0.05144,
+      "p50_ms": 0.052,
+      "p95_ms": 0.053,
+      "max_ms": 0.054
     },
     "postprocess_and_output": {
-      "mean_ms": 6.513529999999999,
-      "p50_ms": 6.514,
-      "p95_ms": 6.515,
-      "max_ms": 6.515
+      "mean_ms": 6.83998,
+      "p50_ms": 6.845,
+      "p95_ms": 6.849,
+      "max_ms": 6.85
     }
   },
-  "fps_from_frame_mean": 16.961514323998845,
-  "wall_us": 2657211,
-  "batch_fps_with_crc_uart": 37.633443486422415,
+  "fps_from_frame_mean": 23.741555128840673,
+  "wall_us": 1779647,
+  "batch_fps_with_crc_uart": 56.19091876085538,
   "prefetch": true,
   "prefetch_op79": true,
   "fuse_op89": true,
   "fuse_op100": true,
   "extra_fusions": 63,
+  "pair28_requested": 6,
   "prefetch_mode": 31,
   "fuse_op79": true
 }

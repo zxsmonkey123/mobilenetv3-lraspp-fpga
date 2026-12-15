@@ -44,6 +44,11 @@ static uint8_t gate_fused[MAX_OPS];
 static int finish_gate(XTime start);
 static unsigned op_count;
 static uint8_t resize_lut[4088] __attribute__((aligned(64)));
+unsigned pair28_mode;
+int pair_enabled(unsigned i) {
+    return (i==70 && pair28_mode) || (i==80 && pair28_mode>=3) || (i==91 && pair28_mode>=4) ||
+           ((i==27 || i==38) && pair28_mode>=5) || ((i==49 || i==59) && pair28_mode>=6);
+}
 static int line_debug, line_fused, stem_fused, line13_fused, line18_fused;
 static unsigned line18_counters[2][4];
 static unsigned line13_counters[2][4];
@@ -121,6 +126,10 @@ _Static_assert(sizeof(Timing)==12*sizeof(uint32_t),"telemetry layout");
 _Static_assert(PADDED_BYTES%64==0 && MASK_BYTES%64==0,"cache line slots");
 static Frame *pending_mask;
 static Frame *deferred_mask;
+static Frame *tail;
+static XTime next_start;
+static int overlap_output(void);
+static void process_boxes(void);
 static XTime computing_start;
 static int mask_start(Frame *frame);
 
@@ -256,6 +265,9 @@ static void se_conv(unsigned id,const uint8_t *x,uint8_t *y,const uint8_t *lut) 
         }
     }
 }
+// Drain the single monitor before rearming. Its owner keeps the SE work
+// until the next FastConv start, in the other frame slot.
+static int pool_saved;
 static int service_pool(int concurrent) {
     if(!pending_id) return 0;
     unsigned p=pending_id;
@@ -264,9 +276,15 @@ static int service_pool(int concurrent) {
     const Op *o=ops+p;
     XTime st=ticks();
     uint8_t *dst=owner_arena+o->offset;
-    if(fpga_finish_pool(ops+o->a,o,dst)!=1) return 1;
+    if(!pool_saved && fpga_finish_pool(ops+o->a,o,dst)!=1) return 1;
     XTime mid=ticks();
-    pool_ticks+=mid-st;
+    if(!pool_saved) pool_ticks+=mid-st;
+    if(concurrent==2) {
+        pool_saved=1;
+        profile_sequence=seq;profile_input=input;
+        return 0;
+    }
+    pool_saved=0;
     if(USE_SE) {
         uint8_t temp[288] __attribute__((aligned(16)));
         unsigned last=p==105?107:p+3;
@@ -315,20 +333,80 @@ static void prepare_stem_weights(void) {
     Xil_DCacheFlushRange((INTPTR)stem_weights,sizeof(stem_weights));
 }
 
+// Pad parameters once, outside the timed runs. The last LUT ends at word 3848.
+static uint8_t packed29[8][3848*8] __attribute__((aligned(64)));
+static void prepare_pairs29(void) {
+    uint8_t *rgb=packed29[7];
+    memset(rgb,0,sizeof(packed29[0]));
+    for(unsigned group=0;group<2;group++)
+        memcpy(rgb+384*group,stem_weights+256*group,256);
+    for(unsigned t=0;t<9;t++)
+        memcpy(rgb+2336*8+(t/3*5+t%3+6)*288,(const void *)(WEIGHTS+ops[3].data+t*16),16);
+    memcpy(rgb+1728*8,(const void *)(WEIGHTS+ops[1].quant),256);
+    memcpy(rgb+3240*8,(const void *)(WEIGHTS+ops[3].quant),256);
+    memcpy(rgb+2304*8,(const void *)(WEIGHTS+ops[2].data),256);
+    for(unsigned j=0;j<256;j++) rgb[3816*8+j]=j;
+    Xil_DCacheFlushRange((INTPTR)rgb,sizeof(packed29[0]));
+    // Pack the current DDR model once at boot. No baked-in trained values.
+    const unsigned ids[]={27,38,49,59,17};
+    for(unsigned n=0;n<2;n++) {
+        const Op *pw=ops+(n?10:13),*dw=pw+1;
+        uint8_t *x=packed29[4+n];
+        const unsigned c=pw->c, span=ops[pw->a].c*8;
+        memset(x,0,sizeof(packed29[0]));
+        for(unsigned b=0;b<c/8;b++)
+            memcpy(x+b*384,(const void *)(WEIGHTS+pw->data+b*span),span);
+        for(unsigned t=0;t<9;t++)
+            memcpy(x+2336*8+((1+t/3)*5+1+t%3)*288,(const void *)(WEIGHTS+dw->data+t*c),c);
+        memcpy(x+1728*8,(const void *)(WEIGHTS+pw->quant),16*c);
+        memcpy(x+3240*8,(const void *)(WEIGHTS+dw->quant),16*c);
+        for(unsigned j=0;j<256;j++) x[2304*8+j]=x[3816*8+j]=j;
+        Xil_DCacheFlushRange((INTPTR)x,sizeof(packed29[0]));
+    }
+    for(unsigned slot=0;slot<5;slot++) {
+        const Op *o=&ops[ids[slot]];
+        if (slot!=4 && !pair_enabled(ids[slot])) continue;
+        uint8_t *dst=packed29[slot==4 ? 6 : slot];
+        unsigned c=o->c,ic=ops[o->a].c;
+        memset(dst,0,sizeof(packed29[slot]));
+        for(unsigned b=0;b<c/8;b++)
+            memcpy(dst+b*384,(const void *)(WEIGHTS+o->data+b*ic*8),ic*8);
+        for(unsigned k=0;k<25;k++)
+            memcpy(dst+2336*8+k*288,(const void *)(WEIGHTS+o[2].data+k*c),c);
+        memcpy(dst+1728*8,(const void *)(WEIGHTS+o->quant),16*c);
+        memcpy(dst+3240*8,(const void *)(WEIGHTS+o[2].quant),16*c);
+        memcpy(dst+2304*8,(const void *)(WEIGHTS+o[1].data),256);
+        memcpy(dst+3816*8,(const void *)(WEIGHTS+o[3].data),256);
+        Xil_DCacheFlushRange((INTPTR)dst,sizeof(packed29[slot]));
+    }
+}
+
 static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
                      const uint8_t *weights,const uint8_t *quant,unsigned lut_offset) {
+    const int pair28=!line_debug && lut_offset && pair_enabled(out-ops);
+    if(pair28 && out-ops<70)
+        weights=packed29[out==ops+27 ? 0 : out==ops+38 ? 1 : out==ops+49 ? 2 : 3];
     const int first=out==&ops[10], second=out==&ops[11];
-    const int fused=first && line_fused;
+    const int fused=first && line_fused && !line_debug;
     const int stem_act=out==&ops[1] && lut_offset;
     const int stem_dw=out==&ops[3];
-    const int fused_stem=stem_fused && stem_act;
+    const int fused_stem=stem_fused && stem_act && !line_debug;
     const int line13_first=out==&ops[13], line13_second=out==&ops[14];
-    const int fused13=line13_first && line13_fused;
+    const int fused13=line13_first && line13_fused && !line_debug;
+    const int mid30=fused13;
+    if(mid30) {
+        weights=packed29[4];
+        lut_offset=2304;
+    }
     const int line18_first=out==&ops[17] && lut_offset, line18_second=out==&ops[19] && lut_offset;
-    const int fused18=line18_first && line18_fused;
-    if (line18_second && line18_fused) return 0;
-    if ((second && line_fused) || (stem_dw && stem_fused) ||
-        (line13_second && line13_fused)) return 0;
+    const int fused18=line18_first && line18_fused && !line_debug;
+    if(fused || fused18) {
+        weights=packed29[fused ? 5 : 6];
+        lut_offset=2304;
+    }
+    if (line18_second && line18_fused && !line_debug) return 0;
+    if ((second && line_fused && !line_debug) || (stem_dw && stem_fused && !line_debug) ||
+        (line13_second && line13_fused && !line_debug)) return 0;
     const unsigned slot=second ? 1 : 0;
     const unsigned base=XPAR_FASTCONV_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
@@ -344,7 +422,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
             fused13 ? dst-ops[13].offset+ops[14].offset :
             fused18 ? dst-ops[18].offset+ops[20].offset :
             fused && !line_debug ? dst+(ops[11].offset-ops[10].offset) : dst));
-    reg(XFASTCONV_CONTROL_ADDR_WEIGHTS_V_DATA,(uintptr_t)(in->kind==INPUT ? stem_weights : weights));
+    reg(XFASTCONV_CONTROL_ADDR_WEIGHTS_V_DATA,(uintptr_t)(fused_stem ? packed29[7] : in->kind==INPUT ? stem_weights : weights));
     reg(XFASTCONV_CONTROL_ADDR_QUANT_V_DATA,(uintptr_t)(fused_stem ? stem_quant : quant));
     reg(XFASTCONV_CONTROL_ADDR_IH_DATA,in->h);
     reg(XFASTCONV_CONTROL_ADDR_IW_DATA,in->w);
@@ -359,22 +437,16 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
          fused13 && line_debug ? (ops[13].offset-ops[14].offset) :
          fused18 && line_debug ? (ops[18].offset-ops[20].offset) : 0));
     unsigned dilation=out->dilation;
-    if (fused && (config[17]&128U)) {
-        reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
-        dilation|=0x2000U;
-    }
-    if (fused) dilation|=0x8000U | (line_debug ? 0x10000U : 0);
-    if (fused18) dilation|=0x88000U | (line_debug ? 0x10000U : 0);
-    if (fused13) dilation|=0x48000U | (line_debug ? 0x10000U : 0);
-    if (fused_stem) dilation|=0x28000U | (line_debug ? 0x10000U : 0);
+    if (fused || fused18 || mid30) dilation|=0x600000U;
+    if (fused_stem) dilation|=0x600000U;
 #ifdef MOBILENET_PROFILE_POOL_WRITER
     const int sample_pool_writer=config[1]==0 && out==&ops[72] && lut_offset;
     const unsigned writer_start=sample_pool_writer ? Xil_In32(base+0xd8) : 0;
 #endif
 #ifdef MOBILENET_POOL_ONE
-    const Op *pooled=fused_stem ? &ops[3] : fused18 ? &ops[20] : pool_input(out,lut_offset);
+    const Op *pooled=pair28 ? out+3 : fused_stem ? &ops[3] : fused18 ? &ops[20] : pool_input(out,lut_offset);
     if (pooled) {
-        if(service_pool(0)) return 7;
+        if(service_pool((pair28 || out==ops+102) && owner_seq!=profile_sequence ? 2 : 0)) return 7;
         const unsigned groups=pad8(pooled->c)/8;
         reg(0xc0,((pooled->h*pooled->w*groups)<<6)|groups | (fused_stem && line_debug ? 1U<<25 : 0) |
             (fused18 && line_debug ? 1U<<26 : 0));
@@ -411,7 +483,11 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
 #endif
     const int fused_gate=out->a>=0 && out==&ops[out->a+1] &&
                          fpga_gate_fusion_enabled(out->a);
-    if (fused_gate || (out==&ops[104] && (config[15]&1U)) || (out==&ops[79] && (config[15]&2U))) {
+    // Reuse the existing row FIFO on the verified PW shapes and the two auxiliary heads.
+    const int row30=pair28_mode==6 && (out==ops+12 || out==ops+15 ||
+        out==ops+102 || out==ops+110 || out==ops+111 ||
+        (out->h==40 && out->w==72 && out->kernel==1 && (out->c==16 || out->c==8)));
+    if (row30 || fused_gate || (out==&ops[104] && (config[15]&1U)) || (out==&ops[79] && (config[15]&2U))) {
         reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
         dilation|=0x2000U;
         if (fused_gate) dilation|=0x4000U;
@@ -423,17 +499,14 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
         reg(XFASTCONV_CONTROL_ADDR_PREFETCH_INPUT_V_DATA,(uintptr_t)src);
         dilation|=0x100000U;
     }
+    if (pair28) dilation|=pair28_mode>=2 ? 0x600000U : 0x200000U;
     reg(XFASTCONV_CONTROL_ADDR_DILATION_DATA,dilation);
     reg(XFASTCONV_CONTROL_ADDR_DEPTHWISE_DATA,out->depthwise);
     reg(XFASTCONV_CONTROL_ADDR_ZP_IN_DATA,in->zero);
     reg(XFASTCONV_CONTROL_ADDR_ZP_OUT_DATA,out->zero);
-    reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,out->clip | (fused ?
-        ((unsigned)ops[11].clip<<8) | ((unsigned)ops[11].zero<<16) : 0) | (fused13 ?
-        ((unsigned)ops[14].clip<<8) | ((unsigned)ops[14].zero<<16) : 0) | (fused18 ?
-        ((unsigned)ops[19].clip<<8) | ((unsigned)ops[19].zero<<16) | ((unsigned)ops[18].zero<<24) : 0) | (fused_stem ?
-        ((unsigned)ops[3].clip<<8) | ((unsigned)ops[3].zero<<16) | ((unsigned)ops[2].zero<<24) : 0));
+    reg(XFASTCONV_CONTROL_ADDR_CLIP_DATA,(mid30 || fused) ? ((unsigned)out[1].zero<<8)|out->zero : (pair28 || fused18) ? ((unsigned)out[2].zero<<8)|out[1].zero : fused_stem ? ((unsigned)ops[3].zero<<8)|ops[2].zero : out->clip);
 #if defined(MOBILENET_FUSE_LUT)
-    if (in->kind==INPUT && lut_offset) lut_offset=STEM_PACKED_BYTES/8;
+    if (in->kind==INPUT && lut_offset) lut_offset=fused_stem ? 2304 : STEM_PACKED_BYTES/8;
     reg(XFASTCONV_CONTROL_ADDR_LUT_OFFSET_DATA,lut_offset);
 #else
     (void)lut_offset;
@@ -454,6 +527,8 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     XTime start=ticks();
     reg(XFASTCONV_CONTROL_ADDR_AP_CTRL,1);
     if(pending_id && (out->h>1 || out==ops+104) && service_pool(1)) return 8;
+    if(in->kind==INPUT && tail && overlap_output()) return 9;
+    if(out==ops+111 && !line_debug) process_boxes();
     const XTime poll_start=ticks();
     unsigned mask_poll=0,timeout_div=0;
     while (!(Xil_In32(base)&2)) {
@@ -540,7 +615,7 @@ static int fpga_conv(const Op *in,const Op *out,const uint8_t *src,uint8_t *dst,
     }
     if (profile_active) {
         const unsigned first_op=out-ops;
-        const unsigned last_op=fused_stem ? 3 : fused18 ? 20 : fused ? 11 : fused13 ? 14 :
+        const unsigned last_op=pair28 ? first_op+3 : fused_stem ? 3 : fused18 ? 20 : fused ? 11 : fused13 ? 14 :
                                first_op+(lut_offset!=0);
         for (unsigned i=0;i<4;++i) after[i]=(after[i]-before[i])&0xffffffU;
         profile_add(0,fused_gate ? last_op-1 : first_op,last_op,fused_gate ? 0 : configuration,
@@ -562,6 +637,7 @@ void handoff_cache(const uint8_t *addr,unsigned bytes,int publish) {
 
 static int start_gate(const Op *a,const Op *b,const Op *out,const uint8_t *src,
                       const uint8_t *gates,uint8_t *dst,unsigned mode) {
+    if(mode&1U) return 1; // All ten pools must use the PL tap.
     const unsigned base=XPAR_CHANNELGATE_0_S_AXI_CONTROL_BASEADDR;
     if (!(Xil_In32(base)&4)) return 1;
     Xil_Out32(base+XCHANNELGATE_CONTROL_ADDR_INPUT_V_DATA,(uintptr_t)src);
@@ -676,7 +752,7 @@ static int spatial_run(uint8_t *arena,const uint8_t *weights,const Op *a,const O
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_MB_DATA,out->mult_b);
     const XTime start=ticks();
     Xil_Out32(base+XSPATIALOPS_CONTROL_ADDR_AP_CTRL,1);
-    if(b && segment_end<MAX_OPS) {
+    if(b && (segment_end<MAX_OPS || (out==ops+112 && segment_first==111))) {
         async_add=1; add_start=start; add_config=start-profile_setup;
         add_op=out-ops; add_seq=profile_sequence; add_input=profile_input;
         return 0;
@@ -755,6 +831,9 @@ static void capture(unsigned op, const uint8_t *data, unsigned bytes) {
 }
 
 #include "chain_runtime.inc"
+enum { RUN_LIMIT = 4096 };
+_Static_assert(RUN_LIMIT <= CHAIN_MAX_FRAMES, "chain capacity");
+_Static_assert(STRESS + RUN_LIMIT*sizeof(Timing) <= CHAIN_MAP_BASE, "timing records overlap chain map");
 int gate_detect(uint8_t *arena) {
     const Op *g=ops+108;
     XTime st=ticks();
@@ -814,7 +893,7 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     for (unsigned i=0;i<KIND_COUNT;++i) job->stages[i]+=us(stage_ticks[i]);
     job->conv_us+=us(layer_time);
     job->cache_us+=us(cache_time);
-    if(segment_end<MAX_OPS) return 0;
+    if(segment_end<MAX_OPS || segment_first==111) return 0;
     const XTime output=ticks();
     Xil_DCacheFlushRange((INTPTR)job->logits,LOGIT_BYTES);
     job->output_us=us(ticks()-output);
@@ -825,6 +904,27 @@ static int compute_frame(Frame *job,unsigned sequence,unsigned input,unsigned re
     return 0;
 }
 
+// The final ADD uses PL-owned input and output slots. The next stem reads
+// independent RGB. Complete the ADD before returning its slot to the CPU.
+static int overlap_output(void) {
+    Frame *job=tail;
+    if(wait_add()) return 1;
+    const XTime start=ticks();
+    handoff_cache(job->padded,PADDED_BYTES,0);
+    for(unsigned p=0;p<LOGIT_H*LOGIT_W;p++)
+        memcpy(job->logits+p*LOGIT_C,job->padded+p*8,LOGIT_C);
+    Xil_DCacheFlushRange((INTPTR)job->logits,LOGIT_BYTES);
+    job->output_us=us(ticks()-start);
+    if(chain_enabled) chain_seg_us[job->sequence%2]=us(ticks()-job->start);
+    if(mask_start(job)) return 1;
+    if(next_start) {
+        job->overlap_start=job->mask_start;
+        job->mask_after_next_start_us=us(job->mask_start-next_start);
+        next_start=0;
+    }
+    tail=NULL;
+    return 0;
+}
 static int retire_frame(Frame *job,int report,Timing *rows,unsigned *completed,XTime *previous) {
     if (mask_finish(job)) {
         xil_printf("FAIL,maskpost_timeout,%d\r\n",job->sequence);
@@ -878,31 +978,32 @@ static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
     chain_batch=mode==1;
     chain_history.corridor=-1;
     if(schedule!=2) {xil_printf("FAIL,schedule\r\n");return 1;}
-    xil_printf("INTERLEAVE,18,3\r\n");
+    xil_printf("INTERLEAVE,19,3,SHIFT59,JOIN5\r\n");
     const XTime start=ticks();
     gate_ticks=add_wait=spin_ticks=0;
     pool_ticks=neon_ticks=hidden_ticks=covered=drained=0;
-    const unsigned ends[]={USE_SE?8:5,17,USE_SE?25:22,USE_SE?35:32,38,USE_SE?46:43,49,USE_SE?57:54,USE_SE?67:64,70,USE_SE?78:75,USE_SE?88:85,91,USE_SE?99:96,102,104,111,113};
-    unsigned limit=mode==1 ? count : profile_mode ? PROFILE_FRAMES : 3000;
+    const unsigned ends[]={USE_SE?8:5,17,USE_SE?25:22,USE_SE?35:32,38,USE_SE?46:43,49,USE_SE?57:54,59,USE_SE?67:64,70,USE_SE?78:75,USE_SE?88:85,91,USE_SE?99:96,102,104,111,113};
+    unsigned limit=mode==1 ? count : profile_mode ? PROFILE_FRAMES : RUN_LIMIT;
     unsigned next[2]={0,0};
     // Each slot is reused only after its previous frame left the compute stage.
     for(unsigned t=0;completed<limit;++t) {
         unsigned n;
-        if(t<8) n=0;
+        if(t<10) n=0;
         else {
-            static const unsigned char older[18]={0,1,0,1,0,1,0,1,0,1,0,1,0,1,1,1,0,1};
-            unsigned u=t-8;
-            n=1+u/18-older[u%18];
+            // Run 49..56 underneath ADD101 and 57..66 underneath resize109. Join resize before 111.
+            static const unsigned char older[19]={0,0,1,0,1,0,1,0,1,0,1,0,1,0,1,1,0,0,1};
+            unsigned u=t-10;
+            n=1+u/19-older[u%19];
         }
         if(n>=limit) {
             if(limit==1) n=0;
-            else if(next[(limit-1)%2]==18) break;
+            else if(next[(limit-1)%2]==19) break;
             else continue;
         }
         unsigned slot=n%2, part=n==submitted ? 0 : next[slot];
-        if(n>submitted || part>=18) return 1;
+        if(n>submitted || part>=19) return 1;
         if(!part) {
-            if(submitted>=3000) return 1;
+            if(submitted>=RUN_LIMIT) return 1;
             ++submitted;
             if(submitted-completed>max_inflight) max_inflight=submitted-completed;
         }
@@ -919,13 +1020,19 @@ static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
             if(!n) first_admitted=job->start;
             if(mode==2 && !profile_mode && job->start-first_admitted>=60ULL*COUNTS_PER_SECOND) limit=submitted;
         }
-        if(part==2) {
+        // The previous head slot is not reused before segment 17.
+        // Poll asynchronously, retiring at the first safe boundary after
+        // segment 2, with a hard join before either slot can be reused.
+        if(part>=2 && part<=5 && (part==5 || !pending_mask)) {
             if(n>=2 && completed==n-2 &&
                 retire_frame(&jobs[completed%3],mode==1,rows,&completed,&previous)) return 1;
         }
-        if(part==17) {
+        if(part==18) {
             if(n!=completed) return 1;
-            if(mask_start(job)) return 1;
+            if(tail || !async_add || add_seq!=n) return 1;
+            tail=job;
+            if(n+2<limit) { next_start=jobs[(n+1)%3].start; continue; }
+            if(overlap_output()) return 1;
             if(n+1<submitted) {
                 job->overlap_start=job->mask_start;
                 job->mask_after_next_start_us=us(job->mask_start-jobs[(n+1)%3].start);
@@ -935,9 +1042,9 @@ static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
             }
         }
     }
-    if(completed!=submitted || completed!=limit) return 1;
+    if(tail || async_add || completed!=submitted || completed!=limit) return 1;
     const unsigned wall=us(ticks()-start);
-    if(pending_id || covered+drained!=10*completed) return 1;
+    if(pool_saved || pending_id || covered+drained!=10*completed) return 1;
     xil_printf("TASKS,%d,%d,%d,%d,%d,%d,%d,%d\r\n",covered,drained,us(pool_ticks),us(neon_ticks),us(hidden_ticks),us(gate_ticks),us(add_wait),us(spin_ticks));
     profile_active=0;
     if (chain_measuring) chain_finish(completed);
@@ -963,7 +1070,11 @@ static int measured_run(unsigned mode,unsigned count,unsigned schedule) {
 
 int main(void) {
     const unsigned mode=config[1], count=config[2];
+    if(config[18]>6) {xil_printf("FAIL,pair_config\r\n");return 1;}
+    pair28_mode=config[18];
+    xil_printf("PAIR28,%d\r\n",pair28_mode);
     if (config[17]>255) {xil_printf("FAIL,dw_prefetch_config\r\n");return 1;}
+    xil_printf("STRIDE34,1,10,17\r\n");
     xil_printf("LINE10_PREFETCH,%d\r\n",(config[17]>>7)&1);
     xil_printf("DW_PREFETCH,%d\r\n",config[17]);
     const unsigned dw_linear_ops[4]={29,40,51,61};
@@ -1074,11 +1185,15 @@ int main(void) {
     }
     line18_fused=config[13];
     xil_printf("LINE18_MODE,%d\r\n",line18_fused);
+    if(ops[12].c!=24 || ops[13].c!=88 || ops[14].c!=88 || ops[13].h!=40 ||
+       ops[13].w!=72 || ops[3].zero || ops[3].clip || ops[10].zero || ops[11].zero || ops[13].zero || ops[14].zero || ops[14].kernel!=3 ||
+       ops[14].stride!=1 || !ops[14].depthwise) return 1;
     line13_fused=config[12];
     xil_printf("LINE13_MODE,%d\r\n",line13_fused);
     stem_fused=config[11];
     xil_printf("STEM_MODE,%d\r\n",stem_fused);
     prepare_stem_weights();
+    prepare_pairs29();
     inference_publish_arena();
     if (mode) Xil_DCacheFlushRange(MASKS+LIMIT*MASK_BYTES,2*MASK_BYTES);
     Xil_DCacheFlushRange((INTPTR)padded_output, sizeof(padded_output));

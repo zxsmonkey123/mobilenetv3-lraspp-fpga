@@ -1,6 +1,6 @@
-# v2.1 实板验收
+# v2.2 实板验收
 
-[清单](manifest.json) 给出固件、bitstream、HDF、模型、合成首图和固定百图输入的 SHA-256。各次 performance.json 的运行件摘要可与清单交叉核对。验收使用 125 MHz、预取掩码 31、附加融合掩码 63 和 depthwise 预取掩码 255。
+[清单](manifest.json) 给出固件、bitstream、HDF、模型、合成首图和固定百图输入的 SHA-256。各次 performance.json 的运行件摘要可与清单交叉核对。验收使用 125 MHz、预取掩码 31、附加融合掩码 63、depthwise 预取掩码 255 和 `--pair28 6`。
 
 | 输入 | 逐字节检查 | 记录 |
 |---|---|---|

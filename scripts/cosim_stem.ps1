@@ -1,7 +1,8 @@
 param(
-    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v21',
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v22',
     [string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',
-    [string]$Python='python'
+    [string]$Python='python',
+    [string]$Package='runs/vectors'
 )
 $ErrorActionPreference='Stop'
 Push-Location -LiteralPath (Split-Path $PSScriptRoot -Parent)
@@ -14,17 +15,24 @@ try {
     if ((Test-Path -LiteralPath "fpga/build/$project") -or (Test-Path -LiteralPath "$build/stem_cosim.log")) {
         throw "Existing stem test: $BuildId"
     }
-    $package=(Resolve-Path -LiteralPath 'release/mobilenetv3-ax7021b').Path
-    $env:MOBILENET_FROZEN_WEIGHTS=Join-Path $package 'model/weights.bin'
-    $env:MOBILENET_FROZEN_TRACE=Join-Path $package 'smoke_test/fixed_trace.bin'
-    $env:MOBILENET_VECTOR_PACKAGE=Join-Path $package 'model'
-    $env:MOBILENET_VECTOR_REFERENCE=Join-Path $package 'smoke_test'
-    $env:MOBILENET_VECTOR_RGB=Join-Path $package 'smoke_test/sample_rgb.bin'
-    $env:MOBILENET_HLS_ACTION='cosim_stem_retimed'
-    $env:MOBILENET_HLS_PROJECT=$project
-    $env:PYTHON=$Python
-    & (Join-Path $VivadoRoot 'bin/vivado_hls.bat') -f fpga/hls/build_dense.tcl *> "$build/stem_cosim.log"
-    if ($LASTEXITCODE) { throw "Stem C/RTL failed. See $build/stem_cosim.log" }
+    $sim="fpga/build/$project/solution/sim"
+    & $Python -B scripts/stem_vectors.py $Package "$sim/vectors"
+    if ($LASTEXITCODE) { throw 'Vector preparation failed' }
+    Copy-Item -Recurse "fpga/build/hls_fastconv_$($BuildId)_rtap/solution/impl/ip/hdl/verilog" "$sim/verilog"
+    Copy-Item fpga/sim/check.sv "$sim/verilog/"
+    $log=(Resolve-Path $build).Path + '/stem_cosim.log'
+    Push-Location "$sim/verilog"
+    try {
+        $files=(Get-ChildItem -File -Filter '*.v').Name
+        & "$VivadoRoot/bin/xvlog.bat" @files "$VivadoRoot/data/verilog/src/glbl.v" *> ../compile.log
+        if ($LASTEXITCODE) { throw 'Verilog compile failed' }
+        & "$VivadoRoot/bin/xvlog.bat" -sv client.sv check.sv *> ../sv.log
+        if ($LASTEXITCODE) { throw 'SystemVerilog compile failed' }
+        & "$VivadoRoot/bin/xelab.bat" -L unisims_ver tb glbl -timescale 1ns/1ps -s mapped *> ../elab.log
+        if ($LASTEXITCODE) { throw 'Elaboration failed' }
+        & "$VivadoRoot/bin/xsim.bat" mapped -runall *> $log
+        if ($LASTEXITCODE) { throw "Stem RTL failed. See $log" }
+    } finally { Pop-Location }
     & $Python -B tools/package_release.py record-cosim $BuildId
     if ($LASTEXITCODE) { throw 'Stem C/RTL provenance validation failed' }
 } finally { Pop-Location }

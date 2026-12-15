@@ -1,17 +1,17 @@
 [
   {
     "input": 0,
-    "end_to_end": 33725,
+    "end_to_end": 25685,
     "dma": 0,
     "rgb_lookup": 0,
-    "conv_axi_ddr": 24055,
+    "conv_axi_ddr": 16137,
     "conv_cache": 29,
     "activation_lut": 0,
-    "global_pool": 501,
-    "channel_gate": 280,
+    "global_pool": 502,
+    "channel_gate": 188,
     "internal_resize": 726,
-    "residual_and_fusion": 1309,
-    "postprocess_and_output": 6509,
+    "residual_and_fusion": 1306,
+    "postprocess_and_output": 6506,
     "logit_crc": 1086840822,
     "mask_crc": 2492127208
   }

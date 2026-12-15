@@ -1,0 +1,5 @@
+AX7021B v2.2 - Extract into release/ in the matching source tree.
+Install requirements.txt and Xilinx SDK 2018.3. Run from the repository root.
+python tools/run_board.py --verify-package
+python tools/run_board.py --mode smoke --port COM5 --out runs/smoke --prefetch --prefetch-op79 --fuse-op79 --fuse-op89 --fuse-op100 --extra-fusions 63 --dw-prefetch 255 --pair28 6
+Replace COM5 with your UART. For batch and long runs see README.md.

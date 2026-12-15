@@ -67,17 +67,22 @@ static unsigned chain_counts[2],chain_post_us[2],chain_prepared[2];
 static uint32_t chain_head_crc[2];
 int chain_parallel(void) { return chain_enabled; }
 
-static int parallel_heads(uint8_t *arena,const uint8_t *weights) {
-    const Op *feature=ops+16,*low=ops+110;
-    const uint8_t *src=arena+feature->offset;
-    if(segment_end!=111 && chain_feature(feature,src)) return 1;
-    if(fpga_conv(feature,low,src,arena+low->offset,weights+low->data,weights+low->quant,0)) return 2;
+static void process_boxes(void) {
+    if(!chain_enabled || chain_prepared[chain_slot] || !chain_valid[chain_slot]) return;
     const unsigned slot=chain_slot;
     const XTime post=ticks();
     chain_counts[slot]=chain_boxes(chain_map[slot],chain_candidates[slot]);
     chain_post_us[slot]=us(ticks()-post);
     chain_head_crc[slot]=crc32(chain_map[slot],CHAIN_HEAD_BYTES);
     chain_prepared[slot]=1;
+}
+
+static int parallel_heads(uint8_t *arena,const uint8_t *weights) {
+    const Op *feature=ops+16,*low=ops+110;
+    const uint8_t *src=arena+feature->offset;
+    if(segment_end!=111 && chain_feature(feature,src)) return 1;
+    if(fpga_conv(feature,low,src,arena+low->offset,weights+low->data,weights+low->quant,0)) return 2;
+    if(segment_end!=111) process_boxes();
     return 0;
 }
 

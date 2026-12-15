@@ -29,17 +29,20 @@ set reserve {}
 set n 0
 foreach y [lsort -integer [dict keys $rows]] {
  set row [lsort -integer -index 0 [dict get $rows $y]]
- set cnt [expr {(($n+1)*3650)/[dict size $rows]-($n*3650)/[dict size $rows]}]
+ set cnt [expr {(($n+1)*5300)/[dict size $rows]-($n*5300)/[dict size $rows]}]
  foreach pair [lrange $row 0 [expr {$cnt-1}]] {lappend reserve [lindex $pair 1]}
  incr n
 }
-if {[llength $reserve]!=3650} {error "Bad slice reserve"}
+if {[llength $reserve]!=5300} {error "Bad slice reserve"}
 set_property PROHIBIT true [get_sites $reserve]
 set fd [open [file join $out reserved.txt] w]
 puts $fd [join $reserve "\n"]
 close $fd
 
 report_utilization -file [file join $out utilization_opt.rpt]
+set_clock_uncertainty -setup 0.2 [get_clocks clk_fpga_0]
+set_clock_uncertainty -hold 0.055 [get_clocks clk_fpga_0]
+puts "Implementation temporary setup=0.2 hold=0.055"
 place_design -directive ExtraNetDelay_high
 write_checkpoint [file join $out placed.dcp]
 report_utilization -file [file join $out utilization_placed.rpt]
@@ -53,10 +56,18 @@ write_checkpoint [file join $out routed.dcp]
 report_utilization -file [file join $out utilization_routed.rpt]
 report_timing_summary -delay_type min_max -report_unconstrained -file [file join $out timing_routed.rpt]
 phys_opt_design
+set_clock_uncertainty -setup 0.050 [get_clocks clk_fpga_0]
+set_clock_uncertainty -hold 0.000 [get_clocks clk_fpga_0]
+puts "Implementation restored setup=0.050 hold=0.000"
 write_checkpoint [file join $out system.dcp]
 report_utilization -file [file join $out utilization_system.rpt]
 report_timing_summary -delay_type min_max -max_paths 20 -file [file join $out timing.rpt]
 report_utilization -file [file join $out utilization.rpt]
+report_utilization -hierarchical -file [file join $out hierarchy.rpt]
+report_design_analysis -congestion -file [file join $out congestion.rpt]
+report_timing -max_paths 12 -file [file join $out critical.rpt]
+report_drc -file [file join $out drc.rpt]
+report_route_status -file [file join $out route_status.rpt]
 set marker [open [file join $out acceptance.txt] w]
 set clock [get_clocks clk_fpga_0]
 set actual [expr {1000.0 / [get_property PERIOD $clock]}]

@@ -1,4 +1,4 @@
-param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v21',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
+param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v22',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python',[string]$Package,[switch]$GateOnly,[switch]$FastconvOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 if (!$Package) { $Package=Join-Path $root 'release/mobilenetv3-ax7021b' }
@@ -75,7 +75,9 @@ try {
                 throw 'channelgate AXI master is not 64 bits wide'
             }
         }
-        if ($entry.Key -eq 'build_dense' -or !(Test-Path -LiteralPath "$ip/component.xml")) {
+        & $Python -B scripts/apply_rtl.py $entry.Key $ip
+        if ($LASTEXITCODE) { throw "RTL update failed for $project" }
+        if (Test-Path -LiteralPath "$ip/run_ippack.tcl") {
             Push-Location -LiteralPath $ip
             try {
                 $tcl=Get-Content -Raw -LiteralPath run_ippack.tcl

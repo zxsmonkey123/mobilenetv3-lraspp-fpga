@@ -1,3 +1,9 @@
+set pair28 0
+if {[regexp {^pair28_([0-6])$} [lindex $argv end] -> choice]} {
+    set pair28 $choice
+    set argv [lrange $argv 0 end-1]
+    incr argc -1
+}
 set dw_prefetch 0
 if {[regexp {^dw_prefetch_([0-9]{1,3})$} [lindex $argv end] -> requested] && $requested <= 255} {
     set dw_prefetch $requested
@@ -100,6 +106,7 @@ mwr 0x17000038 $profile
 mwr 0x1700003c $prefetch
 mwr 0x17000040 $extra_fusion
 mwr 0x17000044 $dw_prefetch
+mwr 0x17000048 $pair28
 con
 disconnect
 puts "JTAG_STARTED"

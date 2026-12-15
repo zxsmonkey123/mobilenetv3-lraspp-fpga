@@ -1,0 +1,2302 @@
+--- channelgate.v
++++ channelgate.v
+@@ -310,11 +310,11 @@
+ reg   [22:0] i2_reg_379;
+ reg   [63:0] p_Val2_5_reg_390;
+ reg   [8:0] i3_reg_402;
+-reg   [31:0] mul_read_reg_1273;
+-reg   [31:0] zo_read_reg_1279;
+-reg   [31:0] zb_read_reg_1286;
+-reg   [31:0] za_read_reg_1291;
+-reg   [31:0] words_read_reg_1297;
++wire [31:0] mul_read_reg_1273 = mul; // Control inputs stable until ap_done.
++wire [31:0] zo_read_reg_1279 = zo; // Control inputs stable until ap_done.
++wire [31:0] zb_read_reg_1286 = zb; // Control inputs stable until ap_done.
++wire [31:0] za_read_reg_1291 = za; // Control inputs stable until ap_done.
++wire [31:0] words_read_reg_1297 = words; // Control inputs stable until ap_done.
+ wire   [28:0] output_V5_fu_441_p4;
+ reg   [28:0] output_V5_reg_1305;
+ reg   [31:0] gmem_addr_reg_1310;
+@@ -1417,13 +1417,13 @@
+         gmem_addr_2_reg_1327[28 : 0] <= tmp_9_fu_491_p1[28 : 0];
+         gmem_addr_reg_1310[28 : 0] <= tmp_4_fu_451_p1[28 : 0];
+         input_V1_reg_1322 <= {{input_V[31:3]}};
+-        mul_read_reg_1273 <= mul;
++
+         or_cond2_reg_1333 <= or_cond2_fu_537_p2;
+         output_V5_reg_1305 <= {{output_V[31:3]}};
+-        words_read_reg_1297 <= words;
+-        za_read_reg_1291 <= za;
+-        zb_read_reg_1286 <= zb;
+-        zo_read_reg_1279 <= zo;
++
++
++
++
+     end
+ end
+
+@@ -2609,7 +2609,7 @@
+
+ assign tmp_3_fu_519_p2 = ((pixels > 32'd11520) ? 1'b1 : 1'b0);
+
+-assign tmp_42_fu_645_p1 = pool[0:0];
++assign tmp_42_fu_645_p1 = 1'b0;
+
+ assign tmp_43_fu_927_p1 = za_read_reg_1291[7:0];
+
+--- channelgate_control_s_axi.v
++++ channelgate_control_s_axi.v
+@@ -161,6 +161,11 @@
+     reg                           int_gie = 1'b0;
+     reg  [1:0]                    int_ier = 2'b0;
+     reg  [1:0]                    int_isr = 2'b0;
++    // Full-width readback. One resettable validity flag per byte.
++    (* ram_style = "distributed" *) reg [31:0] shadow [0:15];
++    reg [15:0] valid0=0,valid1=0,valid2=0,valid3=0;
++    wire [31:0] byte_mask={{8{valid3[raddr[6:3]]}},{8{valid2[raddr[6:3]]}},
++                           {8{valid1[raddr[6:3]]}},{8{valid0[raddr[6:3]]}}};
+     reg  [31:0]                   int_input_V = 'b0;
+     reg  [31:0]                   int_gates_V = 'b0;
+     reg  [31:0]                   int_output_V = 'b0;
+@@ -279,39 +284,8 @@
+                 ADDR_ISR: begin
+                     rdata <= int_isr;
+                 end
+-                ADDR_INPUT_V_DATA_0: begin
+-                    rdata <= int_input_V[31:0];
+-                end
+-                ADDR_GATES_V_DATA_0: begin
+-                    rdata <= int_gates_V[31:0];
+-                end
+-                ADDR_OUTPUT_V_DATA_0: begin
+-                    rdata <= int_output_V[31:0];
+-                end
+-                ADDR_PIXELS_DATA_0: begin
+-                    rdata <= int_pixels[31:0];
+-                end
+-                ADDR_WORDS_DATA_0: begin
+-                    rdata <= int_words[31:0];
+-                end
+-                ADDR_POOL_DATA_0: begin
+-                    rdata <= int_pool[31:0];
+-                end
+-                ADDR_ZA_DATA_0: begin
+-                    rdata <= int_za[31:0];
+-                end
+-                ADDR_ZB_DATA_0: begin
+-                    rdata <= int_zb[31:0];
+-                end
+-                ADDR_ZO_DATA_0: begin
+-                    rdata <= int_zo[31:0];
+-                end
+-                ADDR_MUL_DATA_0: begin
+-                    rdata <= int_mul[31:0];
+-                end
+-                ADDR_SHIFT_DATA_0: begin
+-                    rdata <= int_shift[31:0];
+-                end
++                default: if (raddr[2:0]==0 && raddr>=ADDR_INPUT_V_DATA_0 && raddr<=ADDR_SHIFT_DATA_0)
++                    rdata <= shadow[raddr[6:3]] & byte_mask;
+             endcase
+         end
+     end
+@@ -326,12 +300,12 @@
+ assign output_V  = int_output_V;
+ assign pixels    = int_pixels;
+ assign words     = int_words;
+-assign pool      = int_pool;
+-assign za        = int_za;
+-assign zb        = int_zb;
+-assign zo        = int_zo;
++assign pool = int_pool[2:0];
++assign za = int_za[7:0];
++assign zb = int_zb[7:0];
++assign zo = int_zo[7:0];
+ assign mul       = int_mul;
+-assign shift     = int_shift;
++assign shift = int_shift[5:0];
+ // int_ap_start
+ always @(posedge ACLK) begin
+     if (ARESET)
+@@ -428,117 +402,131 @@
+     end
+ end
+
+-// int_input_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_input_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_INPUT_V_DATA_0)
+-            int_input_V[31:0] <= (WDATA[31:0] & wmask) | (int_input_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_gates_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_gates_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_GATES_V_DATA_0)
+-            int_gates_V[31:0] <= (WDATA[31:0] & wmask) | (int_gates_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_output_V[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_output_V[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_OUTPUT_V_DATA_0)
+-            int_output_V[31:0] <= (WDATA[31:0] & wmask) | (int_output_V[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_pixels[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_pixels[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_PIXELS_DATA_0)
+-            int_pixels[31:0] <= (WDATA[31:0] & wmask) | (int_pixels[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_words[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_words[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_WORDS_DATA_0)
+-            int_words[31:0] <= (WDATA[31:0] & wmask) | (int_words[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_pool[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_pool[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_POOL_DATA_0)
+-            int_pool[31:0] <= (WDATA[31:0] & wmask) | (int_pool[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_za[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_za[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZA_DATA_0)
+-            int_za[31:0] <= (WDATA[31:0] & wmask) | (int_za[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_zb[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_zb[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZB_DATA_0)
+-            int_zb[31:0] <= (WDATA[31:0] & wmask) | (int_zb[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_zo[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_zo[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_ZO_DATA_0)
+-            int_zo[31:0] <= (WDATA[31:0] & wmask) | (int_zo[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_mul[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_mul[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_MUL_DATA_0)
+-            int_mul[31:0] <= (WDATA[31:0] & wmask) | (int_mul[31:0] & ~wmask);
+-    end
+-end
+-
+-// int_shift[31:0]
+-always @(posedge ACLK) begin
+-    if (ARESET)
+-        int_shift[31:0] <= 0;
+-    else if (ACLK_EN) begin
+-        if (w_hs && waddr == ADDR_SHIFT_DATA_0)
+-            int_shift[31:0] <= (WDATA[31:0] & wmask) | (int_shift[31:0] & ~wmask);
+-    end
+-end
+-
+-
+-//------------------------Memory logic-------------------
+-
++always @(posedge ACLK) begin
++    if (ARESET) valid0 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[0] && waddr[2:0]==0) begin
++        valid0[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][7:0] <= WDATA[7:0];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid1 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[1] && waddr[2:0]==0) begin
++        valid1[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][15:8] <= WDATA[15:8];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid2 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[2] && waddr[2:0]==0) begin
++        valid2[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][23:16] <= WDATA[23:16];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) valid3 <= 0;
++    else if (ACLK_EN && w_hs && WSTRB[3] && waddr[2:0]==0) begin
++        valid3[waddr[6:3]] <= 1;
++        shadow[waddr[6:3]][31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_input_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_INPUT_V_DATA_0) begin
++        if (WSTRB[0]) int_input_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_input_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_input_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_input_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_gates_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_GATES_V_DATA_0) begin
++        if (WSTRB[0]) int_gates_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_gates_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_gates_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_gates_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_output_V <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_OUTPUT_V_DATA_0) begin
++        if (WSTRB[0]) int_output_V[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_output_V[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_output_V[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_output_V[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_pixels <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_PIXELS_DATA_0) begin
++        if (WSTRB[0]) int_pixels[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_pixels[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_pixels[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_pixels[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_words <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_WORDS_DATA_0) begin
++        if (WSTRB[0]) int_words[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_words[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_words[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_words[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_pool <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_POOL_DATA_0) begin
++        if (WSTRB[0]) int_pool[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_pool[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_pool[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_pool[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_za <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZA_DATA_0) begin
++        if (WSTRB[0]) int_za[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_za[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_za[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_za[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_zb <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZB_DATA_0) begin
++        if (WSTRB[0]) int_zb[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_zb[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_zb[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_zb[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_zo <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_ZO_DATA_0) begin
++        if (WSTRB[0]) int_zo[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_zo[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_zo[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_zo[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_mul <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_MUL_DATA_0) begin
++        if (WSTRB[0]) int_mul[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_mul[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_mul[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_mul[31:24] <= WDATA[31:24];
++    end
++end
++always @(posedge ACLK) begin
++    if (ARESET) int_shift <= 0;
++    else if (ACLK_EN && w_hs && waddr==ADDR_SHIFT_DATA_0) begin
++        if (WSTRB[0]) int_shift[7:0] <= WDATA[7:0];
++        if (WSTRB[1]) int_shift[15:8] <= WDATA[15:8];
++        if (WSTRB[2]) int_shift[23:16] <= WDATA[23:16];
++        if (WSTRB[3]) int_shift[31:24] <= WDATA[31:24];
++    end
++end
+ endmodule
+--- fifo_w20_d2_A.v
++++ fifo_w20_d2_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w20_d2_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd20;
+-parameter ADDR_WIDTH = 32'd1;
+-parameter DEPTH = 2'd2;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w20_d2_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 2'd1;
+-            if (mOutPtr == 2'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 2'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 2'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w20_d2_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w20_d2_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- fifo_w29_d3_A.v
++++ fifo_w29_d3_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w29_d3_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd29;
+-parameter ADDR_WIDTH = 32'd2;
+-parameter DEPTH = 3'd3;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w29_d3_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 3'd1;
+-            if (mOutPtr == 3'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 3'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 3'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w29_d3_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w29_d3_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- fifo_w32_d2_A.v
++++ fifo_w32_d2_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w32_d2_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd32;
+-parameter ADDR_WIDTH = 32'd1;
+-parameter DEPTH = 2'd2;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w32_d2_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 2'd1;
+-            if (mOutPtr == 2'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 2'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 2'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w32_d2_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w32_d2_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- fifo_w55_d2_A.v
++++ fifo_w55_d2_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w55_d2_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd55;
+-parameter ADDR_WIDTH = 32'd1;
+-parameter DEPTH = 2'd2;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w55_d2_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 2'd1;
+-            if (mOutPtr == 2'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 2'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 2'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w55_d2_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w55_d2_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- fifo_w6_d2_A.v
++++ fifo_w6_d2_A.v
+@@ -6,40 +6,6 @@
+ // ==============================================================
+
+ `timescale 1 ns / 1 ps
+-
+-module fifo_w6_d2_A_shiftReg (
+-    clk,
+-    data,
+-    ce,
+-    a,
+-    q);
+-
+-parameter DATA_WIDTH = 32'd6;
+-parameter ADDR_WIDTH = 32'd1;
+-parameter DEPTH = 2'd2;
+-
+-input clk;
+-input [DATA_WIDTH-1:0] data;
+-input ce;
+-input [ADDR_WIDTH-1:0] a;
+-output [DATA_WIDTH-1:0] q;
+-
+-reg[DATA_WIDTH-1:0] SRL_SIG [0:DEPTH-1];
+-integer i;
+-
+-always @ (posedge clk)
+-    begin
+-        if (ce)
+-        begin
+-            for (i=0;i<DEPTH-1;i=i+1)
+-                SRL_SIG[i+1] <= SRL_SIG[i];
+-            SRL_SIG[0] <= data;
+-        end
+-    end
+-
+-assign q = SRL_SIG[a];
+-
+-endmodule
+
+ module fifo_w6_d2_A (
+     clk,
+@@ -69,58 +35,19 @@
+ input if_write;
+ input[DATA_WIDTH - 1:0] if_din;
+
+-wire[ADDR_WIDTH - 1:0] shiftReg_addr ;
+-wire[DATA_WIDTH - 1:0] shiftReg_data, shiftReg_q;
+-wire                     shiftReg_ce;
+-reg[ADDR_WIDTH:0] mOutPtr = ~{(ADDR_WIDTH+1){1'b0}};
+-reg internal_empty_n = 0, internal_full_n = 1;
+-
+-assign if_empty_n = internal_empty_n;
+-assign if_full_n = internal_full_n;
+-assign shiftReg_data = if_din;
+-assign if_dout = shiftReg_q;
+-
+-always @ (posedge clk) begin
+-    if (reset == 1'b1)
+-    begin
+-        mOutPtr <= ~{ADDR_WIDTH+1{1'b0}};
+-        internal_empty_n <= 1'b0;
+-        internal_full_n <= 1'b1;
+-    end
+-    else begin
+-        if (((if_read & if_read_ce) == 1 & internal_empty_n == 1) &&
+-            ((if_write & if_write_ce) == 0 | internal_full_n == 0))
+-        begin
+-            mOutPtr <= mOutPtr - 2'd1;
+-            if (mOutPtr == 2'd0)
+-                internal_empty_n <= 1'b0;
+-            internal_full_n <= 1'b1;
+-        end
+-        else if (((if_read & if_read_ce) == 0 | internal_empty_n == 0) &&
+-            ((if_write & if_write_ce) == 1 & internal_full_n == 1))
+-        begin
+-            mOutPtr <= mOutPtr + 2'd1;
+-            internal_empty_n <= 1'b1;
+-            if (mOutPtr == DEPTH - 2'd2)
+-                internal_full_n <= 1'b0;
+-        end
+-    end
++// One scalar per call. A new scalar stalls until its predecessor is read.
++reg valid = 0;
++reg [DATA_WIDTH-1:0] q;
++assign if_full_n = !valid;
++assign if_empty_n = valid;
++assign if_dout = q;
++always @(posedge clk)begin
++ if(reset) valid <= 0;
++ else if(valid)begin
++   if(if_read && if_read_ce)valid <= 0;
++ end else if(if_write && if_write_ce)begin
++   valid <= 1;
++   q <= if_din;
++ end
+ end
+-
+-assign shiftReg_addr = mOutPtr[ADDR_WIDTH] == 1'b0 ? mOutPtr[ADDR_WIDTH-1:0]:{ADDR_WIDTH{1'b0}};
+-assign shiftReg_ce = (if_write & if_write_ce) & internal_full_n;
+-
+-fifo_w6_d2_A_shiftReg
+-#(
+-    .DATA_WIDTH(DATA_WIDTH),
+-    .ADDR_WIDTH(ADDR_WIDTH),
+-    .DEPTH(DEPTH))
+-U_fifo_w6_d2_A_ram (
+-    .clk(clk),
+-    .data(shiftReg_data),
+-    .ce(shiftReg_ce),
+-    .a(shiftReg_addr),
+-    .q(shiftReg_q));
+-
+ endmodule
+-
+--- gate_compute.v
++++ gate_compute.v
+@@ -107,1259 +107,98 @@
+ input   count_out_full_n;
+ output   count_out_write;
+
+-reg ap_done;
+-reg ap_idle;
+-reg ap_ready;
+-reg features_V_V_read;
+-reg gate_codes_V_ce0;
+-reg count_read;
+-reg words_read;
+-reg za_read;
+-reg zb_read;
+-reg zo_read;
+-reg mul_read;
+-reg bits_V_read;
+-reg half_V_read;
+-reg mask_V_read;
+-reg results_V_V_write;
+-reg count_out_write;
+-
+-reg    ap_done_reg;
+-(* fsm_encoding = "none" *) reg   [2:0] ap_CS_fsm;
+-wire    ap_CS_fsm_state1;
+-reg    features_V_V_blk_n;
+-wire    ap_CS_fsm_pp0_stage0;
+-reg    ap_enable_reg_pp0_iter1;
+-wire    ap_block_pp0_stage0;
+-reg   [0:0] exitcond_i_reg_1280;
+-reg   [0:0] tmp_2_i_reg_1289;
+-reg    count_blk_n;
+-reg    words_blk_n;
+-reg    za_blk_n;
+-reg    zb_blk_n;
+-reg    zo_blk_n;
+-reg    mul_blk_n;
+-reg    bits_V_blk_n;
+-reg    half_V_blk_n;
+-reg    mask_V_blk_n;
+-reg    results_V_V_blk_n;
+-reg    ap_enable_reg_pp0_iter7;
+-reg   [0:0] tmp_7_i_reg_1298;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter6_reg;
+-reg    count_out_blk_n;
+-reg   [39:0] p_1_i_reg_340;
+-reg   [39:0] p_2_i_reg_352;
+-reg   [47:0] r_V_reg_364;
+-reg   [31:0] i_i_reg_376;
+-wire   [31:0] words_assign_fu_410_p1;
+-reg   [31:0] words_assign_reg_1197;
+-reg    ap_block_state1;
+-reg   [31:0] zo_read_reg_1202;
+-reg   [54:0] half_V_read_reg_1209;
+-wire  signed [31:0] tmp_cast_i_fu_436_p1;
+-reg  signed [31:0] tmp_cast_i_reg_1219;
+-wire   [8:0] tmp_2_fu_440_p1;
+-reg   [8:0] tmp_2_reg_1224;
+-wire   [8:0] tmp_3_fu_444_p1;
+-reg   [8:0] tmp_3_reg_1231;
+-wire  signed [49:0] rhs_V_2_i_fu_448_p1;
+-reg  signed [49:0] rhs_V_2_i_reg_1238;
+-wire   [47:0] tmp_10_cast_i_fu_452_p1;
+-reg   [47:0] tmp_10_cast_i_reg_1245;
+-wire   [49:0] tmp_4_fu_456_p1;
+-reg   [49:0] tmp_4_reg_1252;
+-wire   [0:0] tmp_16_i_fu_460_p2;
+-reg   [0:0] tmp_16_i_reg_1259;
+-wire   [7:0] tmp_7_fu_466_p1;
+-reg   [7:0] tmp_7_reg_1266;
+-wire   [0:0] not_tmp_11_i_fu_470_p2;
+-reg   [0:0] not_tmp_11_i_reg_1273;
+-wire   [0:0] exitcond_i_fu_481_p2;
+-wire    ap_block_state2_pp0_stage0_iter0;
+-reg    ap_predicate_op76_read_state3;
+-reg    ap_block_state3_pp0_stage0_iter1;
+-wire    ap_block_state4_pp0_stage0_iter2;
+-wire    ap_block_state5_pp0_stage0_iter3;
+-wire    ap_block_state6_pp0_stage0_iter4;
+-wire    ap_block_state7_pp0_stage0_iter5;
+-wire    ap_block_state8_pp0_stage0_iter6;
+-reg    ap_block_state9_pp0_stage0_iter7;
+-reg    ap_block_pp0_stage0_11001;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter1_reg;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter2_reg;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter3_reg;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter4_reg;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter5_reg;
+-reg   [0:0] exitcond_i_reg_1280_pp0_iter6_reg;
+-wire   [31:0] i_fu_486_p2;
+-reg    ap_enable_reg_pp0_iter0;
+-wire   [0:0] tmp_2_i_fu_495_p2;
+-reg   [0:0] tmp_2_i_reg_1289_pp0_iter1_reg;
+-wire   [0:0] tmp_7_i_fu_536_p2;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter1_reg;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter2_reg;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter3_reg;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter4_reg;
+-reg   [0:0] tmp_7_i_reg_1298_pp0_iter5_reg;
+-reg   [39:0] src_V_1_cast_i_reg_1312;
+-reg    ap_enable_reg_pp0_iter2;
+-reg   [39:0] gate_V_1_cast_i_reg_1317;
+-wire   [17:0] ret_V_i_fu_617_p2;
+-reg  signed [17:0] ret_V_i_reg_1322;
+-wire   [17:0] ret_V_1_i_fu_669_p2;
+-reg  signed [17:0] ret_V_1_i_reg_1327;
+-wire   [17:0] ret_V_2_i_fu_721_p2;
+-reg  signed [17:0] ret_V_2_i_reg_1332;
+-wire   [47:0] tmp_10_fu_751_p1;
+-reg   [47:0] tmp_10_reg_1352;
+-wire   [49:0] ret_V_10_i_fu_755_p2;
+-reg   [49:0] ret_V_10_i_reg_1357;
+-wire   [47:0] tmp_16_fu_760_p1;
+-reg   [47:0] tmp_16_reg_1362;
+-wire   [49:0] ret_V_10_1_i_fu_764_p2;
+-reg   [49:0] ret_V_10_1_i_reg_1367;
+-wire   [47:0] tmp_22_fu_769_p1;
+-reg   [47:0] tmp_22_reg_1372;
+-wire   [49:0] ret_V_10_2_i_fu_773_p2;
+-reg   [49:0] ret_V_10_2_i_reg_1377;
+-wire   [31:0] tmp_19_i_fu_824_p2;
+-reg   [31:0] tmp_19_i_reg_1382;
+-wire   [31:0] tmp_19_1_i_fu_876_p2;
+-reg   [31:0] tmp_19_1_i_reg_1387;
+-wire   [31:0] tmp_19_2_i_fu_928_p2;
+-reg   [31:0] tmp_19_2_i_reg_1392;
+-wire   [63:0] tmp_V_fu_1150_p4;
+-reg   [63:0] tmp_V_reg_1397;
+-wire   [47:0] phitmp_cast_i_fu_1170_p5;
+-reg   [47:0] phitmp_cast_i_reg_1402;
+-reg    ap_enable_reg_pp0_iter6;
+-reg    ap_block_pp0_stage0_subdone;
+-reg    ap_condition_pp0_exit_iter0_state2;
+-reg    ap_enable_reg_pp0_iter3;
+-reg    ap_enable_reg_pp0_iter4;
+-reg    ap_enable_reg_pp0_iter5;
+-reg   [39:0] ap_phi_mux_p_1_i_phi_fu_344_p4;
+-reg   [39:0] ap_phi_mux_p_2_i_phi_fu_356_p4;
+-reg   [47:0] ap_phi_mux_r_V_phi_fu_368_p4;
+-reg   [63:0] ap_phi_mux_a_word_V_phi_fu_390_p4;
+-wire   [63:0] ap_phi_reg_pp0_iter0_a_word_V_reg_387;
+-reg   [63:0] ap_phi_reg_pp0_iter1_a_word_V_reg_387;
+-reg   [63:0] ap_phi_reg_pp0_iter2_a_word_V_reg_387;
+-wire   [63:0] p_1_cast_i_fu_553_p1;
+-reg   [63:0] ap_phi_mux_b_word_V_phi_fu_399_p4;
+-wire   [63:0] ap_phi_reg_pp0_iter0_b_word_V_reg_396;
+-reg   [63:0] ap_phi_reg_pp0_iter1_b_word_V_reg_396;
+-reg   [63:0] ap_phi_reg_pp0_iter2_b_word_V_reg_396;
+-wire   [63:0] p_2_cast_i_fu_558_p1;
+-wire   [63:0] tmp_3_i_fu_504_p1;
+-reg    ap_block_pp0_stage0_01001;
+-reg   [1:0] part_V_1_fu_244;
+-wire   [1:0] part_V_fu_542_p2;
+-reg   [31:0] channel_word_i_fu_248;
+-wire   [31:0] p_i_fu_520_p3;
+-wire   [21:0] p_shl_i_fu_414_p3;
+-wire   [22:0] p_shl_cast_i_fu_422_p1;
+-wire   [22:0] count_cast_i_fu_426_p1;
+-wire   [22:0] tmp_i_fu_430_p2;
+-wire   [31:0] channel_word_fu_509_p2;
+-wire   [0:0] tmp_4_i_fu_515_p2;
+-wire   [7:0] tmp_8_fu_583_p1;
+-wire   [8:0] tmp_8_i_fu_587_p1;
+-wire   [7:0] tmp_9_fu_596_p1;
+-wire   [8:0] tmp_9_i_fu_600_p1;
+-wire   [8:0] a_V_i_fu_591_p2;
+-wire   [8:0] b_V_i_fu_604_p2;
+-wire  signed [8:0] ret_V_i_fu_617_p0;
+-wire  signed [8:0] ret_V_i_fu_617_p1;
+-wire   [7:0] p_Result_15_1_i_fu_623_p4;
+-wire   [8:0] tmp_8_1_i_fu_633_p1;
+-wire   [7:0] p_Result_16_1_i_fu_642_p4;
+-wire   [8:0] tmp_9_1_i_fu_652_p1;
+-wire   [8:0] a_V_1_i_fu_637_p2;
+-wire   [8:0] b_V_1_i_fu_656_p2;
+-wire  signed [8:0] ret_V_1_i_fu_669_p0;
+-wire  signed [8:0] ret_V_1_i_fu_669_p1;
+-wire   [7:0] p_Result_15_2_i_fu_675_p4;
+-wire   [8:0] tmp_8_2_i_fu_685_p1;
+-wire   [7:0] p_Result_16_2_i_fu_694_p4;
+-wire   [8:0] tmp_9_2_i_fu_704_p1;
+-wire   [8:0] a_V_2_i_fu_689_p2;
+-wire   [8:0] b_V_2_i_fu_708_p2;
+-wire  signed [8:0] ret_V_2_i_fu_721_p0;
+-wire  signed [8:0] ret_V_2_i_fu_721_p1;
+-wire  signed [31:0] grp_fu_730_p0;
+-wire  signed [31:0] grp_fu_738_p0;
+-wire  signed [31:0] grp_fu_746_p0;
+-wire   [49:0] grp_fu_730_p2;
+-wire   [49:0] grp_fu_738_p2;
+-wire   [49:0] grp_fu_746_p2;
+-wire   [47:0] r_V_i_fu_778_p2;
+-wire   [54:0] tmp_12_i_fu_786_p1;
+-wire   [0:0] tmp_14_i_fu_794_p2;
+-wire   [0:0] tmp_11_fu_782_p1;
+-wire   [0:0] tmp_13_i_fu_789_p2;
+-wire   [0:0] r_V_cast5_i_fu_799_p2;
+-wire   [0:0] sel_tmp_fu_805_p2;
+-wire   [0:0] increment_i_fu_811_p2;
+-wire   [31:0] tmp_12_fu_816_p1;
+-wire   [31:0] tmp_18_i_fu_820_p1;
+-wire   [47:0] r_V_1_i_fu_830_p2;
+-wire   [54:0] tmp_12_1_i_fu_838_p1;
+-wire   [0:0] tmp_14_1_i_fu_846_p2;
+-wire   [0:0] tmp_17_fu_834_p1;
+-wire   [0:0] tmp_13_1_i_fu_841_p2;
+-wire   [0:0] r_V_1_cast4_i_fu_851_p2;
+-wire   [0:0] sel_tmp1_fu_857_p2;
+-wire   [0:0] increment_1_i_fu_863_p2;
+-wire   [31:0] tmp_18_fu_868_p1;
+-wire   [31:0] tmp_18_1_i_fu_872_p1;
+-wire   [47:0] r_V_2_i_fu_882_p2;
+-wire   [54:0] tmp_12_2_i_fu_890_p1;
+-wire   [0:0] tmp_14_2_i_fu_898_p2;
+-wire   [0:0] tmp_23_fu_886_p1;
+-wire   [0:0] tmp_13_2_i_fu_893_p2;
+-wire   [0:0] r_V_2_cast3_i_fu_903_p2;
+-wire   [0:0] sel_tmp2_fu_909_p2;
+-wire   [0:0] increment_2_i_fu_915_p2;
+-wire   [31:0] tmp_24_fu_920_p1;
+-wire   [31:0] tmp_18_2_i_fu_924_p1;
+-wire   [31:0] rounded_i_fu_934_p3;
+-wire   [31:0] code_i_fu_944_p2;
+-wire   [23:0] tmp_15_fu_957_p4;
+-wire   [7:0] tmp_13_fu_940_p1;
+-wire   [0:0] tmp_14_fu_949_p3;
+-wire   [0:0] not_tmp_201_i_fu_978_p2;
+-wire   [0:0] icmp_fu_967_p2;
+-wire   [0:0] tmp_fu_992_p2;
+-wire   [7:0] phitmp_i_i_i_cast_fu_984_p3;
+-wire   [7:0] tmp_22_i_fu_973_p2;
+-wire   [31:0] rounded_1_i_fu_1006_p3;
+-wire   [31:0] code_1_i_fu_1016_p2;
+-wire   [23:0] tmp_21_fu_1029_p4;
+-wire   [7:0] tmp_19_fu_1012_p1;
+-wire   [0:0] tmp_20_fu_1021_p3;
+-wire   [0:0] not_tmp_20_1_i_fu_1050_p2;
+-wire   [0:0] icmp8_fu_1039_p2;
+-wire   [0:0] tmp_5_fu_1064_p2;
+-wire   [7:0] phitmp_i_i_1_i_cast_fu_1056_p3;
+-wire   [7:0] tmp_22_1_i_fu_1045_p2;
+-wire   [31:0] rounded_2_i_fu_1078_p3;
+-wire   [31:0] code_2_i_fu_1088_p2;
+-wire   [23:0] tmp_27_fu_1101_p4;
+-wire   [7:0] tmp_25_fu_1084_p1;
+-wire   [0:0] tmp_26_fu_1093_p3;
+-wire   [0:0] not_tmp_20_2_i_fu_1122_p2;
+-wire   [0:0] icmp1_fu_1111_p2;
+-wire   [0:0] tmp_6_fu_1136_p2;
+-wire   [7:0] phitmp_i_i_2_i_cast_fu_1128_p3;
+-wire   [7:0] tmp_22_2_i_fu_1117_p2;
+-wire   [7:0] val_assign_1_i_fu_1070_p3;
+-wire   [7:0] val_assign_i_fu_998_p3;
+-wire   [7:0] val_assign_2_i_fu_1142_p3;
+-wire   [23:0] tmp_1_fu_1160_p4;
+-reg    grp_fu_730_ce;
+-reg    grp_fu_738_ce;
+-reg    grp_fu_746_ce;
+-wire    ap_CS_fsm_state10;
+-reg   [2:0] ap_NS_fsm;
+-reg    ap_idle_pp0;
+-wire    ap_enable_pp0;
+-reg    ap_condition_339;
+-
+-// power-on initialization
+-initial begin
+-#0 ap_done_reg = 1'b0;
+-#0 ap_CS_fsm = 3'd1;
+-#0 ap_enable_reg_pp0_iter1 = 1'b0;
+-#0 ap_enable_reg_pp0_iter7 = 1'b0;
+-#0 ap_enable_reg_pp0_iter0 = 1'b0;
+-#0 ap_enable_reg_pp0_iter2 = 1'b0;
+-#0 ap_enable_reg_pp0_iter6 = 1'b0;
+-#0 ap_enable_reg_pp0_iter3 = 1'b0;
+-#0 ap_enable_reg_pp0_iter4 = 1'b0;
+-#0 ap_enable_reg_pp0_iter5 = 1'b0;
++// Four lanes per cycle. Read each 64-bit operand only once. Keep HLS FIFO protocol.
++reg busy,finished,done_hold,high;
++reg [19:0] remain;
++reg [5:0] index,last,shift;
++reg [7:0] za,zb,zo;
++reg signed [31:0] scale;
++reg [47:0] mask,half;
++reg [63:0] a;
++reg [8:0] valid,upper,tail;
++wire launch=ap_start && !busy && !done_hold && !finished && count_out_full_n &&
++ count_empty_n && words_empty_n && za_empty_n && zb_empty_n && zo_empty_n &&
++ mul_empty_n && bits_V_empty_n && half_V_empty_n && mask_V_empty_n;
++assign count_read=launch;
++assign words_read=launch;
++assign za_read=launch;
++assign zb_read=launch;
++assign zo_read=launch;
++assign mul_read=launch;
++assign bits_V_read=launch;
++assign half_V_read=launch;
++assign mask_V_read=launch;
++assign count_out_din=count_dout;
++assign count_out_write=launch;
++assign ap_done=finished || done_hold;
++assign ap_ready=finished;
++assign ap_idle=!busy && !ap_start && !finished;
++wire push=valid[8] && upper[8];
++wire ce=!push || results_V_V_full_n;
++wire take=busy && remain!=0 && ce && (high || features_V_V_empty_n);
++assign features_V_V_read=take && !high;
++assign gate_codes_V_address0=index;
++assign gate_codes_V_ce0=features_V_V_read;
++wire [31:0] aw=upper[0]?a[63:32]:a[31:0];
++wire [31:0] bw=upper[0]?gate_codes_V_q0[63:32]:gate_codes_V_q0[31:0];
++wire [31:0] result;
++reg [31:0] lo;
++assign results_V_V_din={result,lo};
++assign results_V_V_write=push && ce;
++always @(posedge ap_clk) begin
++ if(ap_rst)begin
++  busy<=0;finished<=0;done_hold<=0;valid<=0;upper<=0;tail<=0;remain<=0;high<=0;
++ end else begin
++  finished<=0;
++  if(ap_continue)done_hold<=0;else if(finished)done_hold<=1;
++  if(launch)begin
++   busy<=1;remain<=count_dout;index<=0;last<=words_dout-1;high<=0;
++   za<=za_dout;zb<=zb_dout;zo<=zo_dout;scale<=mul_dout;shift<=bits_V_dout;
++   mask<=mask_V_dout;half<=half_V_dout;
++  end else if(ce)begin
++   valid<={valid[7:0],take};upper<={upper[7:0],high};
++   tail<={tail[7:0],take && high && remain==1};
++   if(take)begin
++    high<=!high;
++    if(!high)a<=features_V_V_dout;
++    else begin remain<=remain-1;index<=index==last ? 0 : index+1;end
++   end
++   if(valid[8] && !upper[8])lo<=result;
++   if(tail[8])begin busy<=0;finished<=1;end
++  end
++ end
+ end
+-
+-channelgate_mul_3bkb #(
+-    .ID( 1 ),
+-    .NUM_STAGE( 2 ),
+-    .din0_WIDTH( 32 ),
+-    .din1_WIDTH( 18 ),
+-    .dout_WIDTH( 50 ))
+-channelgate_mul_3bkb_U28(
+-    .clk(ap_clk),
+-    .reset(ap_rst),
+-    .din0(grp_fu_730_p0),
+-    .din1(ret_V_i_reg_1322),
+-    .ce(grp_fu_730_ce),
+-    .dout(grp_fu_730_p2)
+-);
+-
+-channelgate_mul_3bkb #(
+-    .ID( 1 ),
+-    .NUM_STAGE( 2 ),
+-    .din0_WIDTH( 32 ),
+-    .din1_WIDTH( 18 ),
+-    .dout_WIDTH( 50 ))
+-channelgate_mul_3bkb_U29(
+-    .clk(ap_clk),
+-    .reset(ap_rst),
+-    .din0(grp_fu_738_p0),
+-    .din1(ret_V_1_i_reg_1327),
+-    .ce(grp_fu_738_ce),
+-    .dout(grp_fu_738_p2)
+-);
+-
+-channelgate_mul_3bkb #(
+-    .ID( 1 ),
+-    .NUM_STAGE( 2 ),
+-    .din0_WIDTH( 32 ),
+-    .din1_WIDTH( 18 ),
+-    .dout_WIDTH( 50 ))
+-channelgate_mul_3bkb_U30(
+-    .clk(ap_clk),
+-    .reset(ap_rst),
+-    .din0(grp_fu_746_p0),
+-    .din1(ret_V_2_i_reg_1332),
+-    .ce(grp_fu_746_ce),
+-    .dout(grp_fu_746_p2)
+-);
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_CS_fsm <= ap_ST_fsm_state1;
+-    end else begin
+-        ap_CS_fsm <= ap_NS_fsm;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_done_reg <= 1'b0;
+-    end else begin
+-        if ((ap_continue == 1'b1)) begin
+-            ap_done_reg <= 1'b0;
+-        end else if ((1'b1 == ap_CS_fsm_state10)) begin
+-            ap_done_reg <= 1'b1;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter0 <= 1'b0;
+-    end else begin
+-        if (((1'b0 == ap_block_pp0_stage0_subdone) & (1'b1 == ap_CS_fsm_pp0_stage0) & (1'b1 == ap_condition_pp0_exit_iter0_state2))) begin
+-            ap_enable_reg_pp0_iter0 <= 1'b0;
+-        end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-            ap_enable_reg_pp0_iter0 <= 1'b1;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter1 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            if ((1'b1 == ap_condition_pp0_exit_iter0_state2)) begin
+-                ap_enable_reg_pp0_iter1 <= (1'b1 ^ ap_condition_pp0_exit_iter0_state2);
+-            end else if ((1'b1 == 1'b1)) begin
+-                ap_enable_reg_pp0_iter1 <= ap_enable_reg_pp0_iter0;
+-            end
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter2 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter2 <= ap_enable_reg_pp0_iter1;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter3 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter3 <= ap_enable_reg_pp0_iter2;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter4 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter4 <= ap_enable_reg_pp0_iter3;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter5 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter5 <= ap_enable_reg_pp0_iter4;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter6 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter6 <= ap_enable_reg_pp0_iter5;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (ap_rst == 1'b1) begin
+-        ap_enable_reg_pp0_iter7 <= 1'b0;
+-    end else begin
+-        if ((1'b0 == ap_block_pp0_stage0_subdone)) begin
+-            ap_enable_reg_pp0_iter7 <= ap_enable_reg_pp0_iter6;
+-        end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-            ap_enable_reg_pp0_iter7 <= 1'b0;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if ((1'b1 == ap_condition_339)) begin
+-        if (((tmp_2_i_reg_1289 == 1'd1) & (exitcond_i_reg_1280 == 1'd0))) begin
+-            ap_phi_reg_pp0_iter2_a_word_V_reg_387 <= features_V_V_dout;
+-        end else if ((1'b1 == 1'b1)) begin
+-            ap_phi_reg_pp0_iter2_a_word_V_reg_387 <= ap_phi_reg_pp0_iter1_a_word_V_reg_387;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if ((1'b1 == ap_condition_339)) begin
+-        if (((tmp_2_i_reg_1289 == 1'd1) & (exitcond_i_reg_1280 == 1'd0))) begin
+-            ap_phi_reg_pp0_iter2_b_word_V_reg_396 <= gate_codes_V_q0;
+-        end else if ((1'b1 == 1'b1)) begin
+-            ap_phi_reg_pp0_iter2_b_word_V_reg_396 <= ap_phi_reg_pp0_iter1_b_word_V_reg_396;
+-        end
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((tmp_2_i_fu_495_p2 == 1'd1) & (exitcond_i_fu_481_p2 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1))) begin
+-        channel_word_i_fu_248 <= p_i_fu_520_p3;
+-    end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        channel_word_i_fu_248 <= 32'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_fu_481_p2 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1))) begin
+-        i_i_reg_376 <= i_fu_486_p2;
+-    end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        i_i_reg_376 <= 32'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter2_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter3 == 1'b1))) begin
+-        p_1_i_reg_340 <= src_V_1_cast_i_reg_1312;
+-    end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        p_1_i_reg_340 <= 40'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter2_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter3 == 1'b1))) begin
+-        p_2_i_reg_352 <= gate_V_1_cast_i_reg_1317;
+-    end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        p_2_i_reg_352 <= 40'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((tmp_7_i_fu_536_p2 == 1'd0) & (exitcond_i_fu_481_p2 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1))) begin
+-        part_V_1_fu_244 <= part_V_fu_542_p2;
+-    end else if ((((tmp_7_i_fu_536_p2 == 1'd1) & (exitcond_i_fu_481_p2 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1)) | (~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1)))) begin
+-        part_V_1_fu_244 <= 2'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter6_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter7 == 1'b1))) begin
+-        r_V_reg_364 <= phitmp_cast_i_reg_1402;
+-    end else if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        r_V_reg_364 <= 48'd0;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1))) begin
+-        ap_phi_reg_pp0_iter1_a_word_V_reg_387 <= ap_phi_reg_pp0_iter0_a_word_V_reg_387;
+-        ap_phi_reg_pp0_iter1_b_word_V_reg_396 <= ap_phi_reg_pp0_iter0_b_word_V_reg_396;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        exitcond_i_reg_1280 <= exitcond_i_fu_481_p2;
+-        exitcond_i_reg_1280_pp0_iter1_reg <= exitcond_i_reg_1280;
+-        tmp_2_i_reg_1289_pp0_iter1_reg <= tmp_2_i_reg_1289;
+-        tmp_7_i_reg_1298_pp0_iter1_reg <= tmp_7_i_reg_1298;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if ((1'b0 == ap_block_pp0_stage0_11001)) begin
+-        exitcond_i_reg_1280_pp0_iter2_reg <= exitcond_i_reg_1280_pp0_iter1_reg;
+-        exitcond_i_reg_1280_pp0_iter3_reg <= exitcond_i_reg_1280_pp0_iter2_reg;
+-        exitcond_i_reg_1280_pp0_iter4_reg <= exitcond_i_reg_1280_pp0_iter3_reg;
+-        exitcond_i_reg_1280_pp0_iter5_reg <= exitcond_i_reg_1280_pp0_iter4_reg;
+-        exitcond_i_reg_1280_pp0_iter6_reg <= exitcond_i_reg_1280_pp0_iter5_reg;
+-        tmp_7_i_reg_1298_pp0_iter2_reg <= tmp_7_i_reg_1298_pp0_iter1_reg;
+-        tmp_7_i_reg_1298_pp0_iter3_reg <= tmp_7_i_reg_1298_pp0_iter2_reg;
+-        tmp_7_i_reg_1298_pp0_iter4_reg <= tmp_7_i_reg_1298_pp0_iter3_reg;
+-        tmp_7_i_reg_1298_pp0_iter5_reg <= tmp_7_i_reg_1298_pp0_iter4_reg;
+-        tmp_7_i_reg_1298_pp0_iter6_reg <= tmp_7_i_reg_1298_pp0_iter5_reg;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter1_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter2 == 1'b1))) begin
+-        gate_V_1_cast_i_reg_1317 <= {{ap_phi_mux_b_word_V_phi_fu_399_p4[63:24]}};
+-        src_V_1_cast_i_reg_1312 <= {{ap_phi_mux_a_word_V_phi_fu_390_p4[63:24]}};
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        half_V_read_reg_1209 <= half_V_dout;
+-        not_tmp_11_i_reg_1273 <= not_tmp_11_i_fu_470_p2;
+-        rhs_V_2_i_reg_1238 <= rhs_V_2_i_fu_448_p1;
+-        tmp_10_cast_i_reg_1245[5 : 0] <= tmp_10_cast_i_fu_452_p1[5 : 0];
+-        tmp_16_i_reg_1259 <= tmp_16_i_fu_460_p2;
+-        tmp_2_reg_1224 <= tmp_2_fu_440_p1;
+-        tmp_3_reg_1231 <= tmp_3_fu_444_p1;
+-        tmp_4_reg_1252 <= tmp_4_fu_456_p1;
+-        tmp_7_reg_1266 <= tmp_7_fu_466_p1;
+-        tmp_cast_i_reg_1219 <= tmp_cast_i_fu_436_p1;
+-        words_assign_reg_1197[5 : 0] <= words_assign_fu_410_p1[5 : 0];
+-        zo_read_reg_1202 <= zo_dout;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter5_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter6 == 1'b1))) begin
+-        phitmp_cast_i_reg_1402 <= phitmp_cast_i_fu_1170_p5;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter3_reg == 1'd0) & (tmp_16_i_reg_1259 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001))) begin
+-        ret_V_10_1_i_reg_1367 <= ret_V_10_1_i_fu_764_p2;
+-        ret_V_10_2_i_reg_1377 <= ret_V_10_2_i_fu_773_p2;
+-        ret_V_10_i_reg_1357 <= ret_V_10_i_fu_755_p2;
+-        tmp_10_reg_1352 <= tmp_10_fu_751_p1;
+-        tmp_16_reg_1362 <= tmp_16_fu_760_p1;
+-        tmp_22_reg_1372 <= tmp_22_fu_769_p1;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter1_reg == 1'd0) & (tmp_16_i_reg_1259 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001))) begin
+-        ret_V_1_i_reg_1327 <= ret_V_1_i_fu_669_p2;
+-        ret_V_2_i_reg_1332 <= ret_V_2_i_fu_721_p2;
+-        ret_V_i_reg_1322 <= ret_V_i_fu_617_p2;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_reg_1280_pp0_iter4_reg == 1'd0) & (tmp_16_i_reg_1259 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001))) begin
+-        tmp_19_1_i_reg_1387 <= tmp_19_1_i_fu_876_p2;
+-        tmp_19_2_i_reg_1392 <= tmp_19_2_i_fu_928_p2;
+-        tmp_19_i_reg_1382 <= tmp_19_i_fu_824_p2;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((exitcond_i_fu_481_p2 == 1'd0) & (1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        tmp_2_i_reg_1289 <= tmp_2_i_fu_495_p2;
+-        tmp_7_i_reg_1298 <= tmp_7_i_fu_536_p2;
+-    end
+-end
+-
+-always @ (posedge ap_clk) begin
+-    if (((tmp_7_i_reg_1298_pp0_iter5_reg == 1'd1) & (1'b0 == ap_block_pp0_stage0_11001))) begin
+-        tmp_V_reg_1397 <= tmp_V_fu_1150_p4;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((exitcond_i_fu_481_p2 == 1'd1)) begin
+-        ap_condition_pp0_exit_iter0_state2 = 1'b1;
+-    end else begin
+-        ap_condition_pp0_exit_iter0_state2 = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((1'b1 == ap_CS_fsm_state10)) begin
+-        ap_done = 1'b1;
+-    end else begin
+-        ap_done = ap_done_reg;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((ap_start == 1'b0) & (1'b1 == ap_CS_fsm_state1))) begin
+-        ap_idle = 1'b1;
+-    end else begin
+-        ap_idle = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((ap_enable_reg_pp0_iter1 == 1'b0) & (ap_enable_reg_pp0_iter5 == 1'b0) & (ap_enable_reg_pp0_iter4 == 1'b0) & (ap_enable_reg_pp0_iter3 == 1'b0) & (ap_enable_reg_pp0_iter6 == 1'b0) & (ap_enable_reg_pp0_iter2 == 1'b0) & (ap_enable_reg_pp0_iter0 == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b0))) begin
+-        ap_idle_pp0 = 1'b1;
+-    end else begin
+-        ap_idle_pp0 = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((tmp_2_i_reg_1289_pp0_iter1_reg == 1'd0) & (exitcond_i_reg_1280_pp0_iter1_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter2 == 1'b1))) begin
+-        ap_phi_mux_a_word_V_phi_fu_390_p4 = p_1_cast_i_fu_553_p1;
+-    end else begin
+-        ap_phi_mux_a_word_V_phi_fu_390_p4 = ap_phi_reg_pp0_iter2_a_word_V_reg_387;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((tmp_2_i_reg_1289_pp0_iter1_reg == 1'd0) & (exitcond_i_reg_1280_pp0_iter1_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter2 == 1'b1))) begin
+-        ap_phi_mux_b_word_V_phi_fu_399_p4 = p_2_cast_i_fu_558_p1;
+-    end else begin
+-        ap_phi_mux_b_word_V_phi_fu_399_p4 = ap_phi_reg_pp0_iter2_b_word_V_reg_396;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((exitcond_i_reg_1280_pp0_iter2_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter3 == 1'b1))) begin
+-        ap_phi_mux_p_1_i_phi_fu_344_p4 = src_V_1_cast_i_reg_1312;
+-    end else begin
+-        ap_phi_mux_p_1_i_phi_fu_344_p4 = p_1_i_reg_340;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((exitcond_i_reg_1280_pp0_iter2_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter3 == 1'b1))) begin
+-        ap_phi_mux_p_2_i_phi_fu_356_p4 = gate_V_1_cast_i_reg_1317;
+-    end else begin
+-        ap_phi_mux_p_2_i_phi_fu_356_p4 = p_2_i_reg_352;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((exitcond_i_reg_1280_pp0_iter6_reg == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter7 == 1'b1))) begin
+-        ap_phi_mux_r_V_phi_fu_368_p4 = phitmp_cast_i_reg_1402;
+-    end else begin
+-        ap_phi_mux_r_V_phi_fu_368_p4 = r_V_reg_364;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((1'b1 == ap_CS_fsm_state10)) begin
+-        ap_ready = 1'b1;
+-    end else begin
+-        ap_ready = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        bits_V_blk_n = bits_V_empty_n;
+-    end else begin
+-        bits_V_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        bits_V_read = 1'b1;
+-    end else begin
+-        bits_V_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        count_blk_n = count_empty_n;
+-    end else begin
+-        count_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        count_out_blk_n = count_out_full_n;
+-    end else begin
+-        count_out_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        count_out_write = 1'b1;
+-    end else begin
+-        count_out_write = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        count_read = 1'b1;
+-    end else begin
+-        count_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((tmp_2_i_reg_1289 == 1'd1) & (exitcond_i_reg_1280 == 1'd0) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter1 == 1'b1) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        features_V_V_blk_n = features_V_V_empty_n;
+-    end else begin
+-        features_V_V_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((ap_predicate_op76_read_state3 == 1'b1) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter1 == 1'b1) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        features_V_V_read = 1'b1;
+-    end else begin
+-        features_V_V_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0) & (ap_enable_reg_pp0_iter0 == 1'b1))) begin
+-        gate_codes_V_ce0 = 1'b1;
+-    end else begin
+-        gate_codes_V_ce0 = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        grp_fu_730_ce = 1'b1;
+-    end else begin
+-        grp_fu_730_ce = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        grp_fu_738_ce = 1'b1;
+-    end else begin
+-        grp_fu_738_ce = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((1'b0 == ap_block_pp0_stage0_11001) & (1'b1 == ap_CS_fsm_pp0_stage0))) begin
+-        grp_fu_746_ce = 1'b1;
+-    end else begin
+-        grp_fu_746_ce = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        half_V_blk_n = half_V_empty_n;
+-    end else begin
+-        half_V_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        half_V_read = 1'b1;
+-    end else begin
+-        half_V_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        mask_V_blk_n = mask_V_empty_n;
+-    end else begin
+-        mask_V_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        mask_V_read = 1'b1;
+-    end else begin
+-        mask_V_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        mul_blk_n = mul_empty_n;
+-    end else begin
+-        mul_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        mul_read = 1'b1;
+-    end else begin
+-        mul_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (1'b0 == ap_block_pp0_stage0) & (ap_enable_reg_pp0_iter7 == 1'b1))) begin
+-        results_V_V_blk_n = results_V_V_full_n;
+-    end else begin
+-        results_V_V_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if (((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter7 == 1'b1))) begin
+-        results_V_V_write = 1'b1;
+-    end else begin
+-        results_V_V_write = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        words_blk_n = words_empty_n;
+-    end else begin
+-        words_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        words_read = 1'b1;
+-    end else begin
+-        words_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        za_blk_n = za_empty_n;
+-    end else begin
+-        za_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        za_read = 1'b1;
+-    end else begin
+-        za_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        zb_blk_n = zb_empty_n;
+-    end else begin
+-        zb_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        zb_read = 1'b1;
+-    end else begin
+-        zb_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        zo_blk_n = zo_empty_n;
+-    end else begin
+-        zo_blk_n = 1'b1;
+-    end
+-end
+-
+-always @ (*) begin
+-    if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-        zo_read = 1'b1;
+-    end else begin
+-        zo_read = 1'b0;
+-    end
+-end
+-
+-always @ (*) begin
+-    case (ap_CS_fsm)
+-        ap_ST_fsm_state1 : begin
+-            if ((~((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1)) & (1'b1 == ap_CS_fsm_state1))) begin
+-                ap_NS_fsm = ap_ST_fsm_pp0_stage0;
+-            end else begin
+-                ap_NS_fsm = ap_ST_fsm_state1;
+-            end
+-        end
+-        ap_ST_fsm_pp0_stage0 : begin
+-            if ((~((exitcond_i_fu_481_p2 == 1'd1) & (ap_enable_reg_pp0_iter1 == 1'b0) & (1'b0 == ap_block_pp0_stage0_subdone) & (ap_enable_reg_pp0_iter0 == 1'b1)) & ~((1'b0 == ap_block_pp0_stage0_subdone) & (ap_enable_reg_pp0_iter6 == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b1)))) begin
+-                ap_NS_fsm = ap_ST_fsm_pp0_stage0;
+-            end else if ((((exitcond_i_fu_481_p2 == 1'd1) & (ap_enable_reg_pp0_iter1 == 1'b0) & (1'b0 == ap_block_pp0_stage0_subdone) & (ap_enable_reg_pp0_iter0 == 1'b1)) | ((1'b0 == ap_block_pp0_stage0_subdone) & (ap_enable_reg_pp0_iter6 == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b1)))) begin
+-                ap_NS_fsm = ap_ST_fsm_state10;
+-            end else begin
+-                ap_NS_fsm = ap_ST_fsm_pp0_stage0;
+-            end
+-        end
+-        ap_ST_fsm_state10 : begin
+-            ap_NS_fsm = ap_ST_fsm_state1;
+-        end
+-        default : begin
+-            ap_NS_fsm = 'bx;
+-        end
+-    endcase
+-end
+-
+-assign a_V_1_i_fu_637_p2 = (tmp_8_1_i_fu_633_p1 - tmp_2_reg_1224);
+-
+-assign a_V_2_i_fu_689_p2 = (tmp_8_2_i_fu_685_p1 - tmp_2_reg_1224);
+-
+-assign a_V_i_fu_591_p2 = (tmp_8_i_fu_587_p1 - tmp_2_reg_1224);
+-
+-assign ap_CS_fsm_pp0_stage0 = ap_CS_fsm[32'd1];
+-
+-assign ap_CS_fsm_state1 = ap_CS_fsm[32'd0];
+-
+-assign ap_CS_fsm_state10 = ap_CS_fsm[32'd2];
+-
+-assign ap_block_pp0_stage0 = ~(1'b1 == 1'b1);
+-
+-always @ (*) begin
+-    ap_block_pp0_stage0_01001 = (((features_V_V_empty_n == 1'b0) & (ap_predicate_op76_read_state3 == 1'b1) & (ap_enable_reg_pp0_iter1 == 1'b1)) | ((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (results_V_V_full_n == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b1)));
+-end
+-
+-always @ (*) begin
+-    ap_block_pp0_stage0_11001 = (((features_V_V_empty_n == 1'b0) & (ap_predicate_op76_read_state3 == 1'b1) & (ap_enable_reg_pp0_iter1 == 1'b1)) | ((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (results_V_V_full_n == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b1)));
+-end
+-
+-always @ (*) begin
+-    ap_block_pp0_stage0_subdone = (((features_V_V_empty_n == 1'b0) & (ap_predicate_op76_read_state3 == 1'b1) & (ap_enable_reg_pp0_iter1 == 1'b1)) | ((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (results_V_V_full_n == 1'b0) & (ap_enable_reg_pp0_iter7 == 1'b1)));
+-end
+-
+-always @ (*) begin
+-    ap_block_state1 = ((ap_start == 1'b0) | (count_out_full_n == 1'b0) | (mask_V_empty_n == 1'b0) | (half_V_empty_n == 1'b0) | (bits_V_empty_n == 1'b0) | (mul_empty_n == 1'b0) | (zo_empty_n == 1'b0) | (zb_empty_n == 1'b0) | (za_empty_n == 1'b0) | (words_empty_n == 1'b0) | (count_empty_n == 1'b0) | (ap_done_reg == 1'b1));
+-end
+-
+-assign ap_block_state2_pp0_stage0_iter0 = ~(1'b1 == 1'b1);
+-
+-always @ (*) begin
+-    ap_block_state3_pp0_stage0_iter1 = ((features_V_V_empty_n == 1'b0) & (ap_predicate_op76_read_state3 == 1'b1));
+-end
+-
+-assign ap_block_state4_pp0_stage0_iter2 = ~(1'b1 == 1'b1);
+-
+-assign ap_block_state5_pp0_stage0_iter3 = ~(1'b1 == 1'b1);
+-
+-assign ap_block_state6_pp0_stage0_iter4 = ~(1'b1 == 1'b1);
+-
+-assign ap_block_state7_pp0_stage0_iter5 = ~(1'b1 == 1'b1);
+-
+-assign ap_block_state8_pp0_stage0_iter6 = ~(1'b1 == 1'b1);
+-
+-always @ (*) begin
+-    ap_block_state9_pp0_stage0_iter7 = ((tmp_7_i_reg_1298_pp0_iter6_reg == 1'd1) & (results_V_V_full_n == 1'b0));
+-end
+-
+-always @ (*) begin
+-    ap_condition_339 = ((1'b0 == ap_block_pp0_stage0_11001) & (ap_enable_reg_pp0_iter1 == 1'b1) & (1'b1 == ap_CS_fsm_pp0_stage0));
+-end
+-
+-assign ap_enable_pp0 = (ap_idle_pp0 ^ 1'b1);
+-
+-assign ap_phi_reg_pp0_iter0_a_word_V_reg_387 = 'bx;
+-
+-assign ap_phi_reg_pp0_iter0_b_word_V_reg_396 = 'bx;
+-
+-always @ (*) begin
+-    ap_predicate_op76_read_state3 = ((tmp_2_i_reg_1289 == 1'd1) & (exitcond_i_reg_1280 == 1'd0));
+-end
+-
+-assign b_V_1_i_fu_656_p2 = (tmp_9_1_i_fu_652_p1 - tmp_3_reg_1231);
+-
+-assign b_V_2_i_fu_708_p2 = (tmp_9_2_i_fu_704_p1 - tmp_3_reg_1231);
+-
+-assign b_V_i_fu_604_p2 = (tmp_9_i_fu_600_p1 - tmp_3_reg_1231);
+-
+-assign channel_word_fu_509_p2 = (channel_word_i_fu_248 + 32'd1);
+-
+-assign code_1_i_fu_1016_p2 = (zo_read_reg_1202 + rounded_1_i_fu_1006_p3);
+-
+-assign code_2_i_fu_1088_p2 = (zo_read_reg_1202 + rounded_2_i_fu_1078_p3);
+-
+-assign code_i_fu_944_p2 = (zo_read_reg_1202 + rounded_i_fu_934_p3);
+-
+-assign count_cast_i_fu_426_p1 = count_dout;
+-
+-assign count_out_din = count_dout;
+-
+-assign exitcond_i_fu_481_p2 = ((i_i_reg_376 == tmp_cast_i_reg_1219) ? 1'b1 : 1'b0);
+-
+-assign gate_codes_V_address0 = tmp_3_i_fu_504_p1;
+-
+-assign grp_fu_730_p0 = rhs_V_2_i_reg_1238;
+-
+-assign grp_fu_738_p0 = rhs_V_2_i_reg_1238;
+-
+-assign grp_fu_746_p0 = rhs_V_2_i_reg_1238;
+-
+-assign i_fu_486_p2 = (i_i_reg_376 + 32'd1);
+-
+-assign icmp1_fu_1111_p2 = (($signed(tmp_27_fu_1101_p4) > $signed(24'd0)) ? 1'b1 : 1'b0);
+-
+-assign icmp8_fu_1039_p2 = (($signed(tmp_21_fu_1029_p4) > $signed(24'd0)) ? 1'b1 : 1'b0);
+-
+-assign icmp_fu_967_p2 = (($signed(tmp_15_fu_957_p4) > $signed(24'd0)) ? 1'b1 : 1'b0);
+-
+-assign increment_1_i_fu_863_p2 = (sel_tmp1_fu_857_p2 & not_tmp_11_i_reg_1273);
+-
+-assign increment_2_i_fu_915_p2 = (sel_tmp2_fu_909_p2 & not_tmp_11_i_reg_1273);
+-
+-assign increment_i_fu_811_p2 = (sel_tmp_fu_805_p2 & not_tmp_11_i_reg_1273);
+-
+-assign not_tmp_11_i_fu_470_p2 = ((bits_V_dout != 6'd0) ? 1'b1 : 1'b0);
+-
+-assign not_tmp_201_i_fu_978_p2 = (tmp_14_fu_949_p3 ^ 1'd1);
+-
+-assign not_tmp_20_1_i_fu_1050_p2 = (tmp_20_fu_1021_p3 ^ 1'd1);
+-
+-assign not_tmp_20_2_i_fu_1122_p2 = (tmp_26_fu_1093_p3 ^ 1'd1);
+-
+-assign p_1_cast_i_fu_553_p1 = ap_phi_mux_p_1_i_phi_fu_344_p4;
+-
+-assign p_2_cast_i_fu_558_p1 = ap_phi_mux_p_2_i_phi_fu_356_p4;
+-
+-assign p_Result_15_1_i_fu_623_p4 = {{ap_phi_mux_a_word_V_phi_fu_390_p4[15:8]}};
+-
+-assign p_Result_15_2_i_fu_675_p4 = {{ap_phi_mux_a_word_V_phi_fu_390_p4[23:16]}};
+-
+-assign p_Result_16_1_i_fu_642_p4 = {{ap_phi_mux_b_word_V_phi_fu_399_p4[15:8]}};
+-
+-assign p_Result_16_2_i_fu_694_p4 = {{ap_phi_mux_b_word_V_phi_fu_399_p4[23:16]}};
+-
+-assign p_i_fu_520_p3 = ((tmp_4_i_fu_515_p2[0:0] === 1'b1) ? 32'd0 : channel_word_fu_509_p2);
+-
+-assign p_shl_cast_i_fu_422_p1 = p_shl_i_fu_414_p3;
+-
+-assign p_shl_i_fu_414_p3 = {{count_dout}, {2'd0}};
+-
+-assign part_V_fu_542_p2 = (part_V_1_fu_244 + 2'd1);
+-
+-assign phitmp_cast_i_fu_1170_p5 = {{{{val_assign_2_i_fu_1142_p3}, {val_assign_1_i_fu_1070_p3}}, {val_assign_i_fu_998_p3}}, {tmp_1_fu_1160_p4}};
+-
+-assign phitmp_i_i_1_i_cast_fu_1056_p3 = ((not_tmp_20_1_i_fu_1050_p2[0:0] === 1'b1) ? 8'd255 : 8'd0);
+-
+-assign phitmp_i_i_2_i_cast_fu_1128_p3 = ((not_tmp_20_2_i_fu_1122_p2[0:0] === 1'b1) ? 8'd255 : 8'd0);
+-
+-assign phitmp_i_i_i_cast_fu_984_p3 = ((not_tmp_201_i_fu_978_p2[0:0] === 1'b1) ? 8'd255 : 8'd0);
+-
+-assign r_V_1_cast4_i_fu_851_p2 = (tmp_17_fu_834_p1 & tmp_14_1_i_fu_846_p2);
+-
+-assign r_V_1_i_fu_830_p2 = $signed(tmp_16_reg_1362) >>> tmp_10_cast_i_reg_1245;
+-
+-assign r_V_2_cast3_i_fu_903_p2 = (tmp_23_fu_886_p1 & tmp_14_2_i_fu_898_p2);
+-
+-assign r_V_2_i_fu_882_p2 = $signed(tmp_22_reg_1372) >>> tmp_10_cast_i_reg_1245;
+-
+-assign r_V_cast5_i_fu_799_p2 = (tmp_14_i_fu_794_p2 & tmp_11_fu_782_p1);
+-
+-assign r_V_i_fu_778_p2 = $signed(tmp_10_reg_1352) >>> tmp_10_cast_i_reg_1245;
+-
+-assign results_V_V_din = tmp_V_reg_1397;
+-
+-assign ret_V_10_1_i_fu_764_p2 = (tmp_4_reg_1252 & grp_fu_738_p2);
+-
+-assign ret_V_10_2_i_fu_773_p2 = (tmp_4_reg_1252 & grp_fu_746_p2);
+-
+-assign ret_V_10_i_fu_755_p2 = (tmp_4_reg_1252 & grp_fu_730_p2);
+-
+-assign ret_V_1_i_fu_669_p0 = a_V_1_i_fu_637_p2;
+-
+-assign ret_V_1_i_fu_669_p1 = b_V_1_i_fu_656_p2;
+-
+-assign ret_V_1_i_fu_669_p2 = ($signed(ret_V_1_i_fu_669_p0) * $signed(ret_V_1_i_fu_669_p1));
+-
+-assign ret_V_2_i_fu_721_p0 = b_V_2_i_fu_708_p2;
+-
+-assign ret_V_2_i_fu_721_p1 = a_V_2_i_fu_689_p2;
+-
+-assign ret_V_2_i_fu_721_p2 = ($signed(ret_V_2_i_fu_721_p0) * $signed(ret_V_2_i_fu_721_p1));
+-
+-assign ret_V_i_fu_617_p0 = b_V_i_fu_604_p2;
+-
+-assign ret_V_i_fu_617_p1 = a_V_i_fu_591_p2;
+-
+-assign ret_V_i_fu_617_p2 = ($signed(ret_V_i_fu_617_p0) * $signed(ret_V_i_fu_617_p1));
+-
+-assign rhs_V_2_i_fu_448_p1 = $signed(mul_dout);
+-
+-assign rounded_1_i_fu_1006_p3 = ((tmp_16_i_reg_1259[0:0] === 1'b1) ? 32'd0 : tmp_19_1_i_reg_1387);
+-
+-assign rounded_2_i_fu_1078_p3 = ((tmp_16_i_reg_1259[0:0] === 1'b1) ? 32'd0 : tmp_19_2_i_reg_1392);
+-
+-assign rounded_i_fu_934_p3 = ((tmp_16_i_reg_1259[0:0] === 1'b1) ? 32'd0 : tmp_19_i_reg_1382);
+-
+-assign sel_tmp1_fu_857_p2 = (tmp_13_1_i_fu_841_p2 | r_V_1_cast4_i_fu_851_p2);
+-
+-assign sel_tmp2_fu_909_p2 = (tmp_13_2_i_fu_893_p2 | r_V_2_cast3_i_fu_903_p2);
+-
+-assign sel_tmp_fu_805_p2 = (tmp_13_i_fu_789_p2 | r_V_cast5_i_fu_799_p2);
+-
+-assign tmp_10_cast_i_fu_452_p1 = bits_V_dout;
+-
+-assign tmp_10_fu_751_p1 = grp_fu_730_p2[47:0];
+-
+-assign tmp_11_fu_782_p1 = r_V_i_fu_778_p2[0:0];
+-
+-assign tmp_12_1_i_fu_838_p1 = ret_V_10_1_i_reg_1367;
+-
+-assign tmp_12_2_i_fu_890_p1 = ret_V_10_2_i_reg_1377;
+-
+-assign tmp_12_fu_816_p1 = r_V_i_fu_778_p2[31:0];
+-
+-assign tmp_12_i_fu_786_p1 = ret_V_10_i_reg_1357;
+-
+-assign tmp_13_1_i_fu_841_p2 = ((tmp_12_1_i_fu_838_p1 > half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_13_2_i_fu_893_p2 = ((tmp_12_2_i_fu_890_p1 > half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_13_fu_940_p1 = rounded_i_fu_934_p3[7:0];
+-
+-assign tmp_13_i_fu_789_p2 = ((tmp_12_i_fu_786_p1 > half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_14_1_i_fu_846_p2 = ((tmp_12_1_i_fu_838_p1 == half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_14_2_i_fu_898_p2 = ((tmp_12_2_i_fu_890_p1 == half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_14_fu_949_p3 = code_i_fu_944_p2[32'd31];
+-
+-assign tmp_14_i_fu_794_p2 = ((tmp_12_i_fu_786_p1 == half_V_read_reg_1209) ? 1'b1 : 1'b0);
+-
+-assign tmp_15_fu_957_p4 = {{code_i_fu_944_p2[31:8]}};
+-
+-assign tmp_16_fu_760_p1 = grp_fu_738_p2[47:0];
+-
+-assign tmp_16_i_fu_460_p2 = ((bits_V_dout > 6'd49) ? 1'b1 : 1'b0);
+-
+-assign tmp_17_fu_834_p1 = r_V_1_i_fu_830_p2[0:0];
+-
+-assign tmp_18_1_i_fu_872_p1 = increment_1_i_fu_863_p2;
+-
+-assign tmp_18_2_i_fu_924_p1 = increment_2_i_fu_915_p2;
+-
+-assign tmp_18_fu_868_p1 = r_V_1_i_fu_830_p2[31:0];
+-
+-assign tmp_18_i_fu_820_p1 = increment_i_fu_811_p2;
+-
+-assign tmp_19_1_i_fu_876_p2 = (tmp_18_fu_868_p1 + tmp_18_1_i_fu_872_p1);
+-
+-assign tmp_19_2_i_fu_928_p2 = (tmp_24_fu_920_p1 + tmp_18_2_i_fu_924_p1);
+-
+-assign tmp_19_fu_1012_p1 = rounded_1_i_fu_1006_p3[7:0];
+-
+-assign tmp_19_i_fu_824_p2 = (tmp_12_fu_816_p1 + tmp_18_i_fu_820_p1);
+-
+-assign tmp_1_fu_1160_p4 = {{ap_phi_mux_r_V_phi_fu_368_p4[47:24]}};
+-
+-assign tmp_20_fu_1021_p3 = code_1_i_fu_1016_p2[32'd31];
+-
+-assign tmp_21_fu_1029_p4 = {{code_1_i_fu_1016_p2[31:8]}};
+-
+-assign tmp_22_1_i_fu_1045_p2 = (tmp_7_reg_1266 + tmp_19_fu_1012_p1);
+-
+-assign tmp_22_2_i_fu_1117_p2 = (tmp_7_reg_1266 + tmp_25_fu_1084_p1);
+-
+-assign tmp_22_fu_769_p1 = grp_fu_746_p2[47:0];
+-
+-assign tmp_22_i_fu_973_p2 = (tmp_7_reg_1266 + tmp_13_fu_940_p1);
+-
+-assign tmp_23_fu_886_p1 = r_V_2_i_fu_882_p2[0:0];
+-
+-assign tmp_24_fu_920_p1 = r_V_2_i_fu_882_p2[31:0];
+-
+-assign tmp_25_fu_1084_p1 = rounded_2_i_fu_1078_p3[7:0];
+-
+-assign tmp_26_fu_1093_p3 = code_2_i_fu_1088_p2[32'd31];
+-
+-assign tmp_27_fu_1101_p4 = {{code_2_i_fu_1088_p2[31:8]}};
+-
+-assign tmp_2_fu_440_p1 = za_dout[8:0];
+-
+-assign tmp_2_i_fu_495_p2 = ((part_V_1_fu_244 == 2'd0) ? 1'b1 : 1'b0);
+-
+-assign tmp_3_fu_444_p1 = zb_dout[8:0];
+-
+-assign tmp_3_i_fu_504_p1 = channel_word_i_fu_248;
+-
+-assign tmp_4_fu_456_p1 = mask_V_dout[49:0];
+-
+-assign tmp_4_i_fu_515_p2 = ((channel_word_fu_509_p2 == words_assign_reg_1197) ? 1'b1 : 1'b0);
+-
+-assign tmp_5_fu_1064_p2 = (tmp_20_fu_1021_p3 | icmp8_fu_1039_p2);
+-
+-assign tmp_6_fu_1136_p2 = (tmp_26_fu_1093_p3 | icmp1_fu_1111_p2);
+-
+-assign tmp_7_fu_466_p1 = zo_dout[7:0];
+-
+-assign tmp_7_i_fu_536_p2 = ((part_V_1_fu_244 == 2'd2) ? 1'b1 : 1'b0);
+-
+-assign tmp_8_1_i_fu_633_p1 = p_Result_15_1_i_fu_623_p4;
+-
+-assign tmp_8_2_i_fu_685_p1 = p_Result_15_2_i_fu_675_p4;
+-
+-assign tmp_8_fu_583_p1 = ap_phi_mux_a_word_V_phi_fu_390_p4[7:0];
+-
+-assign tmp_8_i_fu_587_p1 = tmp_8_fu_583_p1;
+-
+-assign tmp_9_1_i_fu_652_p1 = p_Result_16_1_i_fu_642_p4;
+-
+-assign tmp_9_2_i_fu_704_p1 = p_Result_16_2_i_fu_694_p4;
+-
+-assign tmp_9_fu_596_p1 = ap_phi_mux_b_word_V_phi_fu_399_p4[7:0];
+-
+-assign tmp_9_i_fu_600_p1 = tmp_9_fu_596_p1;
+-
+-assign tmp_V_fu_1150_p4 = {{{val_assign_1_i_fu_1070_p3}, {val_assign_i_fu_998_p3}}, {ap_phi_mux_r_V_phi_fu_368_p4}};
+-
+-assign tmp_cast_i_fu_436_p1 = $signed(tmp_i_fu_430_p2);
+-
+-assign tmp_fu_992_p2 = (tmp_14_fu_949_p3 | icmp_fu_967_p2);
+-
+-assign tmp_i_fu_430_p2 = (p_shl_cast_i_fu_422_p1 - count_cast_i_fu_426_p1);
+-
+-assign val_assign_1_i_fu_1070_p3 = ((tmp_5_fu_1064_p2[0:0] === 1'b1) ? phitmp_i_i_1_i_cast_fu_1056_p3 : tmp_22_1_i_fu_1045_p2);
+-
+-assign val_assign_2_i_fu_1142_p3 = ((tmp_6_fu_1136_p2[0:0] === 1'b1) ? phitmp_i_i_2_i_cast_fu_1128_p3 : tmp_22_2_i_fu_1117_p2);
+-
+-assign val_assign_i_fu_998_p3 = ((tmp_fu_992_p2[0:0] === 1'b1) ? phitmp_i_i_i_cast_fu_984_p3 : tmp_22_i_fu_973_p2);
+-
+-assign words_assign_fu_410_p1 = words_dout;
+-
+-always @ (posedge ap_clk) begin
+-    words_assign_reg_1197[31:6] <= 26'b00000000000000000000000000;
+-    tmp_10_cast_i_reg_1245[47:6] <= 42'b000000000000000000000000000000000000000000;
+-end
+-
+-endmodule //gate_compute
++genvar i;
++generate for(i=0;i<4;i=i+1)begin: lane
++ reg signed [8:0] x,y;
++ reg signed [17:0] xy;
++ if(i==3)begin: fabric
++  (* use_dsp="no" *) wire signed [17:0] ab=x*y;
++  always @(posedge ap_clk)if(ce)xy<=ab;
++ end else begin: dsp
++  (* use_dsp="yes" *) wire signed [17:0] ab=x*y;
++  always @(posedge ap_clk)if(ce)xy<=ab;
++ end
++ (* use_dsp="yes" *) reg signed [49:0] product;
++ reg signed [47:0] full;
++ reg signed [47:0] reduced;
++ reg [47:0] residue;
++ reg signed [32:0] base;
++ reg inc;
++ reg signed [32:0] code;
++ reg [7:0] sat;
++ always @(posedge ap_clk)if(ce)begin
++  x<=$signed({1'b0,aw[8*i+:8]})-$signed({1'b0,za});
++  y<=$signed({1'b0,bw[8*i+:8]})-$signed({1'b0,zb});
++  product<=xy*scale;
++  full<=product[47:0];
++  reduced<=full>>>shift;
++  residue<=full&mask;
++  base<=shift>47 ? 0 : $signed(reduced[31:0])+$signed({1'b0,zo});
++  inc<=shift!=0 && shift<=47 && (residue>half || (residue==half && reduced[0]));
++  code<=base+inc;
++  sat<=code[32] ? 0 : |code[31:8] ? 255 : code[7:0];
++ end
++ assign result[8*i+:8]=sat;
++end endgenerate
++endmodule

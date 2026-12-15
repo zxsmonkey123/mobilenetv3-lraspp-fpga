@@ -33,6 +33,7 @@ extern int chain_feature(const Op *,const uint8_t *);
 extern int gate_detect(uint8_t *);
 extern int join_resize(void);
 extern int queue_pool(unsigned,uint8_t *);
+extern int pair_enabled(unsigned i);
 extern unsigned segment_first,segment_end,segment_slot;
 int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t *weights, Conv conv, Trace trace, uint8_t *logits,
               uint8_t *padded_output) {
@@ -84,6 +85,15 @@ int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t 
         case INPUT:
             continue; // The stem owns input quantization in this firmware.
         case CONV:
+            // The full trace still needs all four nodes. Production emits the last LUT output.
+            if (!trace && pair_enabled(i)) {
+                if (i+3>=segment_end || i+3>=op_count) return (int)i;
+                dst=arena+ops[i+3].offset;
+                if (conv(a,op,src,dst,weights+op->data,weights+op->quant,
+                         (ops[i+1].data-op->data)/8)) return (int)i;
+                i+=3;
+                break;
+            }
             if (a->kind==INPUT) {
                 src=rgb;
                 uint8_t *image_trace=arena+a->offset;
@@ -176,7 +186,7 @@ int inference(const Op *ops,unsigned op_count,const uint8_t *rgb, const uint8_t 
         if (!parallel && i==16 && chain_feature(op,dst)) return 16;
     }
     if(segment_end==104 && queue_pool(105,arena)) return 105;
-    if(segment_end<op_count) return 0;
+    if(segment_end<op_count || segment_first==111) return 0;
     const uint8_t *padded = padded_output ? padded_output : arena+ops[op_count-1].offset;
     if (pl_pending[op_count-1]) handoff_cache(padded,tensor_bytes(&ops[op_count-1]),0);
     for (unsigned p=0; p<LOGIT_H*LOGIT_W; ++p)

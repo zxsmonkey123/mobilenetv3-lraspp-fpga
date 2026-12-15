@@ -14,7 +14,6 @@ from program_binary import encode_program, export_program
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "fpga/build"
 ARTIFACTS = ("system.bit", "system.hdf", "system.dcp", "ps7_init.tcl", "acceptance.txt", "signoff_pass.txt")
-CORE = ("compute_conv.v", "twin_mul.v", "dw_pair_mul.v", "requant_lane.v", "requant_product.v", "write_pointwise.v", "load_rgb_windows.v")
 
 
 def digest(path):
@@ -42,14 +41,14 @@ def hashes(files):
 
 def source_hashes():
     return hashes(list((ROOT / "fpga/hls").glob("*.*"))
-                  + list((ROOT / "fpga/rtl").glob("*.v"))
+                  + list((ROOT / "fpga/rtl").glob("*.*"))
                   + [ROOT / f"scripts/{name}.py" for name in (
-                      "retime_point_mul", "add_dw_read_counter", "add_layer_counters", "install_pool_tap")])
+                      "apply_rtl", "retime_point_mul", "add_dw_read_counter", "add_layer_counters", "install_pool_tap")])
 
 
 def rtl_hashes(folder):
     require(folder.is_dir(), f"Missing RTL directory: {folder}")
-    return hashes(list(folder.glob("*.v")) + list(folder.glob("*.dat")))
+    return hashes(list(folder.glob("*.v")) + list(folder.glob("*.sv")) + list(folder.glob("*.dat")))
 
 
 def fastconv(build_id):
@@ -97,15 +96,12 @@ def verify_cosim(build_id):
     require(read(build / "cosim_inputs.json") == {
         "sources": source_hashes(), "log": digest(log), "rtl": rtl_hashes(sim)},
         "Stem C/RTL inputs differ from the selected build")
-    require("C/RTL co-simulation finished: PASS" in log.read_text(encoding="utf-8", errors="replace"),
+    require("AXI_ALL_PASS" in log.read_text(encoding="utf-8", errors="replace"),
             "Stem C/RTL did not pass")
-    def normalize(path):
-        text = path.read_text(encoding="ascii")
-        return re.sub(r"(?m)^// File generated on .*\n", "", text)
-    names = set(CORE) | {p.name for p in fastconv(build_id).glob("load_rgb_windows*.v")}
-    for name in sorted(names):
-        require(normalize(sim / name) == normalize(fastconv(build_id) / name),
-                f"C/RTL and implementation IP differ: {name}")
+    for path in fastconv(build_id).iterdir():
+        if path.suffix in (".v", ".sv", ".dat"):
+            require(digest(sim / path.name) == digest(path), f"Simulation IP differs: {path.name}")
+    require(digest(sim / "check.sv") == digest(ROOT / "fpga/sim/check.sv"), "Testbench differs")
 
 
 def board_gate(package, run):
@@ -127,6 +123,8 @@ def board_gate(package, run):
                 and row["firmware_sha256"] == sha["mobilenet.elf"]
                 and bool(row["resident_model_reload"]) == logged_reload
                 and row["prefetch_mode"] == 31 and row["extra_fusions"] == 63
+                and row["pair28_requested"] == 6
+                and "PAIR28,6" in (output / "uart.log").read_text().splitlines()
                 and "DW_PREFETCH,255" in (output / "uart.log").read_text().splitlines()
                 and abs(row["fclk_mhz"] - 125) <= 0.02
                 and all(row[k] for k in ("line_fused", "stem_fused", "line13_fused", "line18_fused")),

@@ -1,4 +1,4 @@
-param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v21',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python')
+param([ValidatePattern('^[A-Za-z][A-Za-z0-9_]+$')][string]$BuildId='release_v22',[string]$VivadoRoot='D:/Xilinx/Vivado/2018.3',[string]$Python='python')
 $ErrorActionPreference='Stop'
 $env:FPGA_VARIANT='post_fusedrom'
 $previousBuild=$env:MOBILENET_RELEASE_BUILD

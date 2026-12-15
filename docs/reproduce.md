@@ -19,12 +19,12 @@ python tools/evaluate_int8.py --bundle models --dataset dataset `
 
 ## 验收
 
-按 README 第 4 节顺序执行。每次指定全新的输出目录。首图比对 113 个节点，批测比对全部 logits 和掩膜，长测检查帧次序、总数、末帧 CRC 和回读字节。以 UART 的 PREFETCH,31、EXTRA_FUSION,63 和 DW_PREFETCH,255 核对配置。固定百图另校验诊断链的输出、帧号和时间戳。
+按 README 第 4 节顺序执行。每次指定全新的输出目录。首图比对 113 个节点，批测比对全部 logits 和掩膜，长测检查帧次序、总数、末帧 CRC 和回读字节。以 UART 的 PREFETCH,31、EXTRA_FUSION,63、DW_PREFETCH,255 和 PAIR28,6 核对配置。固定百图另校验诊断链的输出、帧号和时间戳。
 
 首次必须完整下装。若同一板卡自批测后未重置、bitstream 和输入完全相同，长测可加 `--reload-model` 复用 DDR 内的 RGB。它会重新下载程序、权重和 ELF。换包、换输入或断电后应完整下装。
 
 将五次输出按 smoke、batch、long1、long2、long3 命名并放在同一目录后，可对完整本地记录执行以下检查。仓库 evidence 仅保留便于复查的结果及逐帧记录。
 
 ~~~powershell
-python tools/package_release.py check-board release/mobilenetv3-ax7021b runs
+python tools/package_release.py check-board $package $out
 ~~~

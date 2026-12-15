@@ -89,6 +89,7 @@ def main():
     parser.add_argument("--fuse-op79", action="store_true")
     parser.add_argument("--fuse-op89", action="store_true")
     parser.add_argument("--fuse-op100", action="store_true")
+    parser.add_argument("--pair28", type=int, choices=(0,1,2,3,4,5,6))
     parser.add_argument("--dw-prefetch", type=int, choices=range(256))
     parser.add_argument("--extra-fusions", type=int, choices=range(64))
     parser.add_argument("--short-profile", choices=("off", "on"),
@@ -212,6 +213,8 @@ def main():
             program_args.append(f"extra_fusion_{args.extra_fusions}")
         if args.dw_prefetch is not None:
             program_args.append(f"dw_prefetch_{args.dw_prefetch}")
+        if args.pair28 is not None:
+            program_args.append(f"pair28_{args.pair28}")
         program = xsct(args.xsct, "program_board.tcl", program_args,
                        args.out/"program.log", 420)
         if "JTAG_STARTED" not in program:
@@ -483,6 +486,11 @@ def main():
         actual = re.findall(r"^DW_PREFETCH,(\d+)\s*$", (args.out / "uart.log").read_text(), re.M)
         if actual != [str(args.dw_prefetch)]:
             raise RuntimeError(f"Unexpected depthwise prefetch mask: {actual}")
+    if args.pair28 is not None:
+        actual = re.findall(r"^PAIR28,(\d+)\s*$", (args.out / "uart.log").read_text(), re.M)
+        if actual != [str(args.pair28)]:
+            raise RuntimeError(f"Unexpected pair mode: {actual}")
+        result["pair28_requested"] = args.pair28
     result["prefetch_mode"] = prefetch_mode
     result["fuse_op79"] = args.fuse_op79
     if mode and count == 100 and not args.short_profile and samples["rgb_sha256"] == manifest.get("benchmark_rgb_sha256"):
